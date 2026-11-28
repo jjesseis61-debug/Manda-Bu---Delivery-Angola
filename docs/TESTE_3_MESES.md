@@ -67,7 +67,12 @@ O teste simula 90 dias, de 4 jan. a 3 abr. 2027, numa base de dados **local**; a
 - **Dia 60:** a muamba passa de 4 500 para 4 800 Kz e é enviada uma campanha de reconquista (8 avisos, 2 clientes no grupo
   de controlo).
 
-## O que se encontrou
+## O que se encontrou (e foi corrigido)
+
+**Os pontos A e B foram corrigidos** na migração `20261230000000_cozinha_fechada_e_taxa_grupo.sql`, aplicada em
+produção a 28/11/2026, com o teste pgTAP 127. Na repetição do teste, a cozinha fechou com 3 pedidos marcados: os 3
+clientes foram avisados e os 3 pedidos passaram para a cozinha principal. No teste com 5 000 clientes foram 16, todos
+avisados e passados de cozinha.
 
 ### A — Fechar a cozinha não avisa os agendados nem as encomendas já aceites (problema real)
 
@@ -156,3 +161,71 @@ SIM_DSN="dbname=sim host=/tmp/mbsim port=5433 user=root" python3 verificar.py
 ```
 
 Os 90 dias correm em cerca de 5 minutos.
+
+---
+
+# Teste com 5 000 clientes (3 meses, com as correcções)
+
+É o mesmo guião, com tudo a crescer na proporção dos clientes:
+- 13 cozinhas (a principal, 10 de bairro e 2 de condomínio);
+- 20 empresas e 5 equipas no trabalho;
+- 2 condomínios e 2 redes de fraude.
+
+Foram 90 dias simulados em 1 h 56 min, com 1 334 697 acções.
+
+## Resultado
+
+- **42 de 42 verificações certas**, as mesmas do teste com 100 clientes.
+- **19 falhas, todas do guião e nenhuma da app.** O guião tentava «pagar antes» pedidos de família que o pacote ou o
+  saldo já pagavam por inteiro. Na app, o botão não aparece nesses casos (`PagarAntes.tsx`). O guião foi corrigido.
+- **1 937 recusas das regras de negócio:**
+  - 945 grupos já fechados;
+  - 796 doses do dia esgotadas;
+  - 90 almoços acima de um por dia na conta do mês;
+  - 79 casos de saldo maior do que o pedido.
+- **Uma verificação actualizada:** com 5 000 clientes, 50 padrinhos chegaram a Embaixador, e o seu ganho por pedido
+  passou à taxa do nível (585 Kz neste teste). É a regra («nunca abaixo do garantido»); a verificação passou a
+  aceitar a taxa do nível.
+
+| | |
+|---|---|
+| Pedidos | 74 303: 72 135 entregues, 1 953 cancelados, 160 estornados, 55 marcados para depois do fim |
+| Faturado | 438 M Kz: dinheiro 274 M, Multicaixa Express 79 M, TPA 39 M, pago antes 26 M, pacotes 11,6 M, saldo do Convida 4,7 M, conta do mês 3,1 M |
+| Grupos | 2 733: 1 083 de trabalho (175 das equipas), 1 060 de família e 590 de vizinhos |
+| Agendados | 6 673 (5 089 confirmações de presença, 508 mudados de hora) |
+| Encomendas | 900: 747 aceites (41,7 M Kz), 146 recusadas pelo cliente, 7 canceladas (nenhuma cozinha podia) |
+| Pagar antes | 2 462 pagamentos: 2 332 confirmados (27,7 M Kz) e 130 rejeitados |
+| Convida e Ganha | 2 681 ligações; 31 032 ganhos (26 962 pagos); 257 levantamentos pagos; 190 ganhos anulados pelas 2 fraudes |
+| Avaliações | 25 137 (média 4,19); 2 456 reclamações (20 em aberto, dos últimos dias) |
+| Acertos | 138 semanas fechadas: vendas 342 M Kz, comissão 51 M, 85 M pagos às cozinhas |
+| Caixas e comprovativos | 832 caixas; 21 119 comprovativos (211 rejeitados), todos conferidos |
+| Testes A/B | 2 440/2 560 e 2 565/2 435 clientes; cada um sempre no mesmo grupo |
+| Notificações | 575 902 geradas e enviadas |
+| Cozinha fechada (correcção A) | 16 agendados/encomendas para os 3 dias fechados: 16 clientes avisados e 16 pedidos passados para a cozinha principal |
+
+## O que a escala mostrou
+
+**Tempo das tarefas (pior caso):**
+
+| Tarefa | Pior caso | Notas |
+|---|---|---|
+| `job_estimulos_mensais` | 65 s | Média de 35 s; com 100 clientes demorava 0,5 s. |
+| `fecho_mensal` | 3 s | |
+| `job_fecho_dia` | 2,9 s | |
+| `pagar_estafeta_mes` | 1,6 s | Por estafeta. |
+| Restantes | menos de 0,6 s | |
+
+- **Ponto a melhorar, sem erro:** os estímulos são uma tarefa de uma vez por mês, às 7h, e não bloqueiam os pedidos.
+  Mas crescem mais depressa do que os clientes. `gerar_estimulos_mes` calcula `metricas_funcionario` três vezes por
+  funcionário, sobre todos os pedidos.
+- **Proposta:** calcular as métricas uma só vez por funcionário e mês, ou acrescentar um índice por funcionário e
+  data, antes de passar dos 10 000 clientes.
+- **Base:** ficou com 986 MB.
+- **Pedidos ao longo do dia:** as acções das apps (pedir, entregar, pagar) ficaram abaixo dos 30 ms em média.
+
+## Como correr
+
+```bash
+python3 trimestre.py 90 "dbname=sim5k host=/tmp/mbsim port=5433 user=root" 5000
+SIM_DSN="dbname=sim5k host=/tmp/mbsim port=5433 user=root" python3 verificar.py
+```

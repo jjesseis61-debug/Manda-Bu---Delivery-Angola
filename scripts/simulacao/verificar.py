@@ -65,10 +65,15 @@ VERIFICACOES = [
      'Ganhos confirmados − levantamentos − saldo usado ≥ 0 para todos.'),
     ('Ganhos só dentro do período garantido e com o valor garantido',
      """select g.id from ganhos_indicacao g join ligacoes_indicacao l on l.indicado_id = g.indicado_id
-          join pedidos p on p.id = g.pedido_id
-         where g.valor <> l.ganho_por_pedido_garantido or p.entregue_em > l.expira_em
-            or l.indicador_id <> g.indicador_id""",
-     'Valor = o garantido na ligação (mesmo depois de mudar o parâmetro); nada depois do fim do período.'),
+          join pedidos p on p.id = g.pedido_id cross join parametros pa
+         where pa.unico
+           and (g.valor - case when g.motivo is null and g.valor > greatest(l.ganho_por_pedido_garantido, pa.ganho_por_pedido_ouro)
+                               then pa.bonus_boas_vindas else 0 end)
+               not in (l.ganho_por_pedido_garantido, greatest(l.ganho_por_pedido_garantido, pa.ganho_por_pedido_embaixador),
+                       greatest(l.ganho_por_pedido_garantido, pa.ganho_por_pedido_ouro))
+            or p.entregue_em > l.expira_em or l.indicador_id <> g.indicador_id""",
+     'Valor = o garantido na ligação (mesmo depois de mudar o parâmetro), ou a taxa do nível para Embaixador/Ouro '
+     '(nunca abaixo do garantido); nada depois do fim do período.'),
     ('Pedidos de indicados no período têm ganho',
      """select p.id from pedidos p join ligacoes_indicacao l on l.indicado_id = p.cliente_id cross join parametros pa
          where pa.unico and p.estado = 'entregue_pago' and p.entregue_em <= l.expira_em

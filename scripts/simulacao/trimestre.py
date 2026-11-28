@@ -526,6 +526,9 @@ class Trimestre(Simulacao):
 
     def pagar_antes(self, c, pid):
         """Quem paga antes por Multicaixa Express ou Unitel Money: as Finanças conferem a referência."""
+        # Como a app: o botão só aparece se ainda falta pagar (pacote e saldo podem já cobrir tudo)
+        if not self.bd.valor('select pedido_falta_pagar(p) > 0 from pedidos p where id = %s', (pid,)):
+            return
         try:
             pag = self.bd.executar('pagar_antes', self.cli(c), 'select pagar_antes(%s, %s, %s)',
                                    (pid, R.choice(['multicaixa_express', 'unitel_money']), self.ref('PA')),
