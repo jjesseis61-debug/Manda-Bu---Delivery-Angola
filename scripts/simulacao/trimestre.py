@@ -9,8 +9,12 @@ receitas e encomendas, campanhas da cozinha, condomínio com lista de espera, Ju
 visitante com link do convite, despesas, acertos semanais com as cozinhas, pagamento dos
 estafetas, folha de salários (RH) e campanha de reconquista.
 
-Uso: trimestre.py [dias] [dsn]     (por defeito 90 dias)
+Uso: trimestre.py [dias] [dsn] [clientes]     (por defeito 90 dias e 100 clientes)
+
+Com mais clientes, o resto cresce na mesma proporção: cozinhas, empresas, equipas, condomínios e
+redes de fraude (ver ESCALA).
 """
+import os
 import pickle
 import sys
 import time
@@ -23,11 +27,26 @@ from operacao import Operacao
 from simular import Simulacao
 
 INICIO = date(2027, 1, 4)   # segunda-feira
-MAX_CLIENTES = 100
-LIMITE_ORGANICO = 62   # até ao dia 50 guarda lugares para as empresas, o condomínio, a equipa e o teste de fraude
+MAX_CLIENTES = int(sys.argv[3]) if len(sys.argv) > 3 else int(os.environ.get('SIM_CLIENTES', '100'))
+ESCALA = MAX_CLIENTES / 100
+N_COZINHAS_EXTRA = max(1, MAX_CLIENTES // 500)   # abrem no dia 14 (além da principal)
+N_EMPRESAS = max(2, MAX_CLIENTES // 250)         # pedidos de grupo no trabalho
+N_EQUIPAS = max(1, MAX_CLIENTES // 1000)         # Junta Bué no trabalho
+N_CONDOMINIOS = max(1, MAX_CLIENTES // 2000)
+N_FRAUDES = max(1, MAX_CLIENTES // 2000)         # redes de 6 contas falsas
+# Até ao dia 50 guardam-se lugares para as empresas, os condomínios, as equipas e as fraudes
+LIMITE_ORGANICO = MAX_CLIENTES - (N_EMPRESAS * 6 + N_CONDOMINIOS * 12 + N_EQUIPAS * 8 + N_FRAUDES * 6)
+INICIAIS = max(25, MAX_CLIENTES // 40)
+EMPRESAS = [('BFA Maianga', 'Maianga'), ('Escola Kilamba', 'Kilamba'), ('Sonangol Talatona', 'Talatona'),
+            ('Hospital de Viana', 'Viana'), ('Ministério Cazenga', 'Cazenga'), ('Banco Benfica', 'Benfica'),
+            ('Fábrica do Zango', 'Zango')]
+CONDOMINIOS = [('Jardim do Éden', 'Talatona'), ('Condomínio Atlântico', 'Kilamba'), ('Vila Verde', 'Benfica')]
+EQUIPAS = ['Contabilidade', 'Recursos Humanos', 'Informática', 'Vendas', 'Armazém', 'Direcção', 'Marketing']
+BAIRROS = ['Vida Pacífica', 'Morro Bento', 'Nova Vida', 'Golf 2', 'Camama', 'Rocha Pinto', 'Mutamba', 'Prenda',
+           'Patriota', 'Sequele', 'Cacuaco', 'Futungo', 'Calemba 2', 'Projecto Nova Vida', 'Mártires']
 # Regras que a app mostra (não são falhas): o condomínio não tem grupos; um almoço por dia na conta do mês
 operacao.ESPERADOS_PEDIDO = operacao.ESPERADOS_PEDIDO + ('condominio_sem_grupos', 'limite_refeicoes_dia')
-ESTADO = '/tmp/claude-0/sim/estado_trimestre.pkl'
+ESTADO = os.environ.get('SIM_ESTADO', '/tmp/claude-0/sim/estado_trimestre.pkl')
 
 RECEITAS = [('Muamba de galinha', 'Muamba de galinha à moda de Malanje'),
             ('Calulu de peixe', 'Calulu de peixe seco com funge'),
@@ -36,6 +55,12 @@ RECEITAS = [('Muamba de galinha', 'Muamba de galinha à moda de Malanje'),
 
 def mes_de(d):
     return date(d.year, d.month, 1)
+
+
+def quantos(media):
+    """Número inteiro com essa média (parte inteira + sorteio da parte decimal)."""
+    n = int(media)
+    return n + (1 if R.random() < media - n else 0)
 
 
 class Trimestre(Simulacao):
@@ -49,8 +74,9 @@ class Trimestre(Simulacao):
         self.diario = []
         self.rh = None
         self.receitas = {}            # titulo -> id
-        self.equipa = None            # {'id', 'ponto', 'membros': [...], 'responsavel'}
-        self.condominio = None        # {'id', 'codigo', 'cozinha', 'membros': [...]}
+        self.equipas = []             # [{'id', 'nome', 'ponto', 'membros': [...], 'responsavel', 'cozinha'}]
+        self.condominios = []         # [{'id', 'nome', 'codigo', 'cozinha', 'membros': [...]}]
+        self.cozinhas_condominio = {}  # cozinha -> condomínio
         self.registo = {k: 0 for k in (
             'grupos_familia', 'grupos_vizinhos', 'pagar_antes', 'pagar_antes_rejeitados', 'agendados', 'presencas',
             'reagendados', 'encomendas', 'encomendas_aceites', 'visitas_receita', 'quero_receita', 'visitas_ab',
@@ -70,16 +96,20 @@ class Trimestre(Simulacao):
         for d in self.clientes.values():   # alguns deixam de pedir
             if d['activo'] and R.random() < 0.003:
                 d['freq'] *= 0.3
-        if len(self.clientes) >= limite:
+        falta = limite - len(self.clientes)
+        if falta <= 0:
             return
-        for _ in range(R.randint(0, 2)):
-            if len(self.clientes) < limite:
+        if n < 50:   # chegam a um ritmo que enche a base até ao dia 50
+            novos = min(falta, round(falta / max(1, 50 - n) * R.uniform(0.6, 1.4)))
+        else:   # depois das fraudes, o que falta para os 100% chega até ao dia 60
+            novos = min(falta, max(1, round(falta / max(1, 60 - n))))
+        padrinhos = [c for c, d in self.clientes.items() if d['activo'] and d['convida'] and d['pedidos'] > 0]
+        for _ in range(novos):
+            if padrinhos and R.random() < 0.6:   # 60% chegam pelo código de um amigo
+                c = R.choice(padrinhos)
+                self.novo_cliente(indicador=c, zona=self.clientes[c]['zona'] if R.random() < 0.6 else None)
+            else:
                 self.novo_cliente()
-        for c, d in list(self.clientes.items()):
-            if len(self.clientes) >= limite:
-                break
-            if d['activo'] and d['convida'] and d['pedidos'] > 0 and R.random() < 0.04:
-                self.novo_cliente(indicador=c, zona=d['zona'] if R.random() < 0.6 else None)
 
     # ================================================================== arranque com RH e finanças
     def arranque(self):
@@ -171,9 +201,11 @@ class Trimestre(Simulacao):
             self.facto('A cozinha passa a lançar doses do dia da muamba às sextas')
         if n == 14:
             ligar('multi_cozinha', 'pedidos_grupo', 'perfil_cozinha')
-            self.abrir_cozinha(None, 'Cozinha Vida Pacífica')
-            for nome, zona in (('BFA Maianga', 'Maianga'), ('Escola Kilamba', 'Kilamba')):
-                emp = self.nova_empresa(nome, zona)
+            for i in range(N_COZINHAS_EXTRA):
+                self.abrir_cozinha(None, f'Cozinha {BAIRROS[i % len(BAIRROS)]}' + (f' {i // len(BAIRROS) + 1}' if i >= len(BAIRROS) else ''))
+            for i in range(N_EMPRESAS):
+                nome, zona = EMPRESAS[i % len(EMPRESAS)]
+                emp = self.nova_empresa(nome + (f' {i // len(EMPRESAS) + 1}' if i >= len(EMPRESAS) else ''), zona)
                 for _ in range(R.randint(4, 6)):
                     self.novo_cliente(zona=zona, empresa=emp)
             self.facto('Grupos em casa: família (cada um paga) e vizinhos (quem recebe paga)')
@@ -194,12 +226,15 @@ class Trimestre(Simulacao):
             self.facto('Campanha «Muamba da semana» (−20%, 2 semanas), encomendas para festas e entrega grátis acima de 12.000 Kz')
         if n == 35:
             ligar('condominios')
-            self.montar_condominio()
+            for i in range(N_CONDOMINIOS):
+                self.montar_condominio(i)
         if n == 42:
             ligar('equipas_trabalho')
-            self.montar_equipa()
+            for i in range(N_EQUIPAS):
+                self.montar_equipa(i)
         if n == 50:
-            self.montar_fraude()
+            for _ in range(N_FRAUDES):
+                self.montar_fraude()
         if n == 55:
             bd.executar('alterar_parametros', adm, 'select alterar_parametros(%s)', (Jsonb({'ganho_por_pedido': 150}),))
             self.facto('Convida e Ganha: ganho por pedido 100 → 150 Kz (só para as novas ligações)')
@@ -213,11 +248,12 @@ class Trimestre(Simulacao):
             self.registo['reconquista'] += 1
             self.facto(f'Campanha de reconquista enviada: {r}')
         if n == 70:
-            c = R.choice([c for c, d in self.clientes.items() if d['activo'] and d['pedidos'] > 0 and not d.get('equipa')
-                          and not d.get('condominio') and not d['fraude_de'] and c not in self.injectados['fraude']])
-            bd.executar('apagar_conta', self.cli(c), 'select apagar_conta()')
-            self.clientes[c]['activo'] = False
-            self.facto(f'Um cliente apagou a conta ({self.clientes[c]["pedidos"]} pedidos feitos)')
+            for _ in range(max(1, MAX_CLIENTES // 1000)):
+                c = R.choice([c for c, d in self.clientes.items() if d['activo'] and d['pedidos'] > 0 and not d.get('equipa')
+                              and not d.get('condominio') and not d['fraude_de'] and c not in self.injectados['fraude']])
+                bd.executar('apagar_conta', self.cli(c), 'select apagar_conta()')
+                self.clientes[c]['activo'] = False
+                self.facto(f'Um cliente apagou a conta ({self.clientes[c]["pedidos"]} pedidos feitos)')
         if n == 75:   # a 2.ª cozinha fecha 3 dias (falta de gás) e volta
             coz = list(self.cozinhas)[1]
             g = self.func(self.cozinhas[coz]['gerente'])
@@ -227,12 +263,30 @@ class Trimestre(Simulacao):
             for d in self.clientes.values():   # os clientes desta cozinha passam a pedir na principal
                 if d.get('cozinha') == coz:
                     d['cozinha'] = self.padrao
-            # Achado: o fecho não avisa ninguém dos agendados e encomendas já aceites para esses dias
-            presos = bd.valor("""select count(*) from pedidos where cozinha_id = %s and estado = 'confirmado'
-                                   and agendado_para < %s""", (coz, luanda(self.dia + timedelta(days=3), 9, 0)))
-            self.registo['agendados_na_pausa'] = presos
-            self.facto(f'{self.cozinhas[coz]["nome"]} fechada 3 dias (sem gás); {presos} agendado(s)/encomenda(s) '
-                       'já aceites para esses dias ficaram confirmados sem aviso')
+            # Os agendados e encomendas já aceites para esses dias: o cliente foi avisado (servidor) e o
+            # operador passa-os para outra cozinha; se não houver o mesmo prato, cancela e as Finanças devolvem
+            presos = [x[0] for x in bd.linhas("""select id from pedidos where cozinha_id = %s and estado in ('pendente', 'confirmado')
+                                                   and agendado_para > now() and agendado_para < %s""",
+                                               (coz, luanda(self.dia + timedelta(days=3), 9, 0)))]
+            avisados = bd.valor("""select count(*) from notificacoes_fila where dados ->> 'tipo' = 'cozinha_fechada'
+                                     and dados ->> 'cozinha_id' = %s""", (str(coz),))
+            passados = cancelados = 0
+            for pid in presos:
+                if self.tentar('passar_pedido_cozinha', adm, 'select passar_pedido_cozinha(%s, %s)', (pid, self.padrao),
+                               esperados=('prato_sem_equivalente', 'prato_com_opcoes', 'cozinha_indisponivel')) is not None \
+                        or bd.valor('select cozinha_id from pedidos where id = %s', (pid,)) == self.padrao:
+                    passados += 1
+                    continue
+                self.estado(adm, pid, 'cancelado', motivo='A cozinha está fechada nesse dia')
+                for (pa,) in bd.linhas("select id from pagamentos_antecipados where pedido_id = %s and estado = 'confirmado'", (pid,)):
+                    self.tentar('devolver_pagamento_antes', fin, 'select devolver_pagamento_antes(%s, %s)', (pa, self.ref('DEV')))
+                cancelados += 1
+            self.registo['agendados_na_pausa'] = len(presos)
+            self.registo['avisados_na_pausa'] = avisados
+            self.registo['passados_de_cozinha'] = passados
+            self.registo['cancelados_na_pausa'] = cancelados
+            self.facto(f'{self.cozinhas[coz]["nome"]} fechada 3 dias (sem gás): {len(presos)} agendado(s)/encomenda(s) para esses '
+                       f'dias, {avisados} cliente(s) avisado(s); {passados} passado(s) para a cozinha principal, {cancelados} cancelado(s)')
         if n == 78:
             coz = list(self.cozinhas)[1]
             bd.executar('abrir_fechar_cozinha', self.func(self.cozinhas[coz]['gerente']),
@@ -241,87 +295,94 @@ class Trimestre(Simulacao):
             self.facto(f'{self.cozinhas[coz]["nome"]} reabre')
 
     # ================================================================== condomínio
-    def montar_condominio(self):
+    def montar_condominio(self, i=0):
         bd, adm = self.bd, self.func(self.admin)
-        coz = self.abrir_cozinha(None, 'Cozinha do Condomínio Jardim do Éden')
-        lat, lng = CENTROS['Talatona']
+        nome, zona = CONDOMINIOS[i % len(CONDOMINIOS)]
+        coz = self.abrir_cozinha(None, f'Cozinha do Condomínio {nome}')
+        lat, lng = CENTROS[zona]
+        lat, lng = lat + 0.01 * (i // len(CONDOMINIOS)), lng
         cid = bd.executar('guardar_condominio', adm, 'select guardar_condominio(%s)', (Jsonb({
-            'nome': 'Jardim do Éden', 'cozinha_id': str(coz), 'zona_id': str(self.zonas['Talatona']),
+            'nome': nome, 'cozinha_id': str(coz), 'zona_id': str(self.zonas[zona]),
             'centro_lat': lat, 'centro_lng': lng, 'raio_m': 400, 'vagas': 10, 'lista_espera': True}),), um=True)
         codigo = bd.valor('select codigo from condominios where id = %s', (cid,))
-        self.condominio = {'id': cid, 'codigo': codigo, 'cozinha': coz, 'membros': []}
+        cond = {'id': cid, 'nome': nome, 'codigo': codigo, 'cozinha': coz, 'membros': []}
+        self.condominios.append(cond)
+        self.cozinhas_condominio[coz] = cond
         # Moradores: 12 pessoas novas (2 ficam na lista de espera) e 2 clientes que já usavam a app
         moradores = []
         for _ in range(12):
-            c = self.novo_cliente(zona='Talatona')
+            c = self.novo_cliente(zona=zona)
             if c:
                 moradores.append(c)
-        moradores += R.sample([c for c, d in self.clientes.items() if d['zona'] == 'Talatona' and d['activo']
-                               and c not in moradores], 2)
-        for i, c in enumerate(moradores):
+        moradores += R.sample([c for c, d in self.clientes.items() if d['zona'] == zona and d['activo']
+                               and c not in moradores and not d.get('condominio') and not d['empresa']], 2)
+        for j, c in enumerate(moradores):
             d = self.clientes[c]
             ponto = bd.executar('ponto_entrega', self.cli(c), """
                 insert into pontos_entrega (tipo, lat, lng, zona_id, referencia, dispositivo_id)
                 values ('residencial', %s, %s, %s, %s, %s) returning id""",
                                 (lat + R.uniform(-0.001, 0.001), lng + R.uniform(-0.001, 0.001), self.zonas['Talatona'],
-                                 f'Jardim do Éden, bloco {"ABC"[i % 3]}', d['dispositivo']), um=True)
+                                 f'{nome}, bloco {"ABC"[j % 3]}', d['dispositivo']), um=True)
             bd.executar('endereco', self.cli(c), """
                 insert into enderecos_cliente (cliente_id, ponto_entrega_id, nome, principal, dispositivo_id)
                 values (%s, %s, 'Condomínio', false, %s)""", (c, ponto, d['dispositivo']))
             try:
                 r = bd.executar('condominio_pedir_entrada', self.cli(c), 'select condominio_pedir_entrada(%s, %s, %s)',
-                                (codigo, f'Bloco {"ABC"[i % 3]}', str(10 + i)), um=True)
+                                (codigo, f'Bloco {"ABC"[j % 3]}', str(10 + j)), um=True)
             except ErroNegocio:
                 continue
             self.registo['condominio_entradas'] += 1
             d['condominio'] = ponto
+            d['condominio_id'] = cid
             d['ponto_casa'], d['ponto'] = d['ponto'], ponto
             d['cozinha'] = coz
             if r == 'activo':
-                self.condominio['membros'].append(c)
+                cond['membros'].append(c)
             else:
                 d['espera'] = True
         # Campanha só para membros às sextas
         bd.executar('guardar_campanha', adm, 'select guardar_campanha(%s)', (Jsonb({
-            'nome': 'Sexta no Jardim', 'condominio_id': str(cid), 'tipo': 'percentagem', 'valor': 15,
+            'nome': f'Sexta no {nome}', 'condominio_id': str(cid), 'tipo': 'percentagem', 'valor': 15,
             'so_membros': True, 'limite_por_cliente': 2}),))
         self.registo['campanhas'] += 1
-        self.facto(f'Condomínio Jardim do Éden: {len(self.condominio["membros"])} moradores activos (10 vagas) e '
+        self.facto(f'Condomínio {nome}: {len(cond["membros"])} moradores activos (10 vagas) e '
                    f'{sum(1 for c in moradores if self.clientes[c].get("espera"))} na lista de espera; campanha só para membros')
 
-    def sair_do_condominio(self):
+    def sair_do_condominio(self, cond):
         """Um morador muda de casa: a cozinha remove-o e entra o primeiro da lista de espera."""
-        cond = self.condominio
-        if not cond or not cond['membros']:
+        if not cond['membros']:
             return
         c = cond['membros'].pop(0)
         m = self.bd.valor('select id from condominio_membros where condominio_id = %s and cliente_id = %s', (cond['id'], c))
         self.bd.executar('condominio_decidir_membro', self.func(self.cozinhas[cond['cozinha']]['gerente']),
                          'select condominio_decidir_membro(%s, %s)', (m, 'remover'))
         self.clientes[c].pop('condominio', None)
+        self.clientes[c].pop('condominio_id', None)
         self.clientes[c]['ponto'] = self.clientes[c].pop('ponto_casa')
         self.clientes[c]['cozinha'] = self.padrao
         for e, d in self.clientes.items():
-            if d.get('espera') and self.bd.valor("""select estado from condominio_membros
+            if d.get('espera') and d.get('condominio_id') == cond['id'] and self.bd.valor("""select estado from condominio_membros
                                                     where condominio_id = %s and cliente_id = %s""", (cond['id'], e)) == 'activo':
                 d.pop('espera')
                 cond['membros'].append(e)
-        self.facto('Um morador saiu do condomínio; a vaga passou para a lista de espera')
+        self.facto(f'Um morador saiu do condomínio {cond["nome"]}; a vaga passou para a lista de espera')
 
     # ================================================================== Junta Bué no trabalho
-    def montar_equipa(self):
+    def montar_equipa(self, i=0):
         bd = self.bd
-        emp = self.nova_empresa('Unitel Talatona', 'Talatona')
+        nome = f'{EQUIPAS[i % len(EQUIPAS)]} Unitel' + (f' {i // len(EQUIPAS) + 1}' if i >= len(EQUIPAS) else '')
+        emp = self.nova_empresa(f'Unitel Talatona · {nome}', 'Talatona')
         resp = next(c for c, d in self.clientes.items() if d['empresa'] == emp)
         colegas = [resp]
         for _ in range(7):
             c = self.novo_cliente(zona='Talatona', empresa=emp)
             if c:
                 colegas.append(c)
-        coz = self.padrao
+        coz = self.padrao if i % 2 == 0 else R.choice([k for k in self.cozinhas if k not in self.cozinhas_condominio])
         eid = bd.executar('criar_equipa', self.cli(resp), 'select criar_equipa(%s, %s, %s, %s, %s)',
-                          ('Contabilidade Unitel', emp, coz, '12:30', 90), um=True)
-        self.equipa = {'id': eid, 'ponto': emp, 'responsavel': resp, 'membros': [resp], 'cozinha': coz}
+                          (nome, emp, coz, '12:30', 90), um=True)
+        e = {'id': eid, 'nome': nome, 'ponto': emp, 'responsavel': resp, 'membros': [resp], 'cozinha': coz}
+        self.equipas.append(e)
         self.clientes[resp]['equipa'] = eid
         for c in colegas[1:]:
             codigo = bd.valor('select codigo from codigos_indicacao where cliente_id = %s', (c,))
@@ -330,18 +391,17 @@ class Trimestre(Simulacao):
             bd.executar('equipa_responder', self.cli(c), 'select equipa_responder(%s, %s, %s, %s)',
                         (eid, aceita, R.random() < 0.6, R.random() < 0.3))
             if aceita:
-                self.equipa['membros'].append(c)
+                e['membros'].append(c)
                 self.clientes[c]['equipa'] = eid
         fin = self.func(self.financeiro)
         bd.executar('definir_equipa', fin, 'select definir_equipa(%s, %s, %s, %s)', (eid, 90000, 'plataforma', True))
         acordo = bd.executar('propor_acordo_equipa', fin, 'select propor_acordo_equipa(%s, %s)', (eid, 'plataforma'), um=True)
         bd.executar('aceitar_acordo_equipa', self.func(self.cozinhas[coz]['gerente']), 'select aceitar_acordo_equipa(%s)', (acordo,))
-        self.facto(f'Junta Bué no trabalho: equipa «Contabilidade Unitel» com {len(self.equipa["membros"])} colegas, '
+        self.facto(f'Junta Bué no trabalho: equipa «{nome}» com {len(e["membros"])} colegas, '
                    'conta do mês (limite 90.000 Kz) e acordo com a cozinha (3% / 5% / 10%)')
 
-    def equipa_do_dia(self):
+    def equipa_do_dia(self, e):
         """Depois de o servidor abrir o grupo do dia, os colegas pedem (alguns pelo colega) e a cozinha entrega."""
-        e = self.equipa
         bd = self.bd
         dia = bd.agora.date()
         gid = bd.valor("select id from pedidos_grupo where equipa_id = %s and dia_equipa = %s and estado <> 'cancelado'",
@@ -352,17 +412,16 @@ class Trimestre(Simulacao):
         for c in e['membros']:
             if not self.clientes[c]['activo'] or R.random() > 0.8:
                 continue
-            self.agenda.marcar(bd.agora + timedelta(minutes=R.randint(5, 100)), self.equipa_pedir, c, g)
+            self.agenda.marcar(bd.agora + timedelta(minutes=R.randint(5, 100)), self.equipa_pedir, e, c, g)
         if R.random() < 0.15:   # um colega pede refeições extra para uma visita
             c = R.choice(e['membros'])
-            self.agenda.marcar(bd.agora + timedelta(minutes=10), self.equipa_extra, c)
+            self.agenda.marcar(bd.agora + timedelta(minutes=10), self.equipa_extra, e, c)
         self.agenda.marcar(luanda(dia, 11, 52), self.grupo_cozinha, g, 'confirmado')
         self.agenda.marcar(luanda(dia, 12, 0), self.grupo_cozinha, g, 'em_preparacao')
         self.agenda.marcar(luanda(dia, 12, 15), self.grupo_cozinha, g, 'em_entrega')
         self.agenda.marcar(luanda(dia, 12, 35), self.grupo_entregar, g)
 
-    def equipa_pedir(self, c, g):
-        e = self.equipa
+    def equipa_pedir(self, e, c, g):
         bd = self.bd
         # Às vezes a responsável pede pelo colega (se ele autorizou)
         if c != e['responsavel'] and R.random() < 0.2 and \
@@ -388,8 +447,7 @@ class Trimestre(Simulacao):
             self.registo['pedidos_equipa'] += 1
             g['membros'].append(pid)
 
-    def equipa_extra(self, c):
-        e = self.equipa
+    def equipa_extra(self, e, c):
         try:
             x = self.bd.executar('pedir_refeicoes_extra', self.cli(c), 'select pedir_refeicoes_extra(%s, %s, %s)',
                                  (e['id'], R.randint(1, 3), 'Visita de um cliente ao escritório'),
@@ -397,18 +455,15 @@ class Trimestre(Simulacao):
         except ErroNegocio:
             return
         self.registo['extras'] += 1
-        self.agenda.marcar(self.bd.agora + timedelta(minutes=R.randint(5, 30)), self.decidir_extra, x)
+        self.agenda.marcar(self.bd.agora + timedelta(minutes=R.randint(5, 30)), self.decidir_extra, e, x)
 
-    def decidir_extra(self, x):
+    def decidir_extra(self, e, x):
         q = self.bd.valor('select quantidade from equipa_extras where id = %s', (x,))
-        self.bd.executar('decidir_extra', self.func(self.cozinhas[self.equipa['cozinha']]['gerente']),
+        self.bd.executar('decidir_extra', self.func(self.cozinhas[e['cozinha']]['gerente']),
                          'select decidir_extra(%s, %s)', (x, q if R.random() < 0.8 else 0))
 
-    def contas_do_mes(self):
+    def contas_do_mes(self, e):
         """Dia 2: cada colega paga a conta do mês anterior; as Finanças confirmam; o benefício é pago à responsável."""
-        e = self.equipa
-        if not e:
-            return
         bd = self.bd
         mes = mes_de(bd.agora.date() - timedelta(days=5))
         for c in e['membros']:
@@ -428,15 +483,15 @@ class Trimestre(Simulacao):
                     continue
                 self.agenda.marcar(bd.agora + timedelta(hours=R.randint(1, 5)), self.confirmar_conta, pag)
             self.registo['contas_pagas'] += 1
-        self.agenda.marcar(bd.agora + timedelta(hours=8), self.pagar_beneficio)
+        self.agenda.marcar(bd.agora + timedelta(hours=8), self.pagar_beneficio, e)
 
     def confirmar_conta(self, pag):
         self.bd.executar('decidir_pagamento_conta_mes', self.func(self.financeiro),
                          'select decidir_pagamento_conta_mes(%s, %s)', (pag, True))
 
-    def pagar_beneficio(self):
+    def pagar_beneficio(self, e):
         self.bd.executar('pagar_beneficio_equipa', self.func(self.financeiro), 'select pagar_beneficio_equipa(%s, %s)',
-                         (self.equipa['id'], 'multicaixa_express'), esperados=('sem_beneficio',), um=True)
+                         (e['id'], 'multicaixa_express'), esperados=('sem_beneficio',), um=True)
 
     # ================================================================== pedidos: entrega, pagar antes, agendados
     def entregar(self, coz, pid, est):
@@ -542,9 +597,10 @@ class Trimestre(Simulacao):
             self.registo['presencas'] += 1
 
     def agendado_prepara(self, coz, pid):
-        agendado = self.bd.valor('select agendado_para from pedidos where id = %s and estado = %s', (pid, 'confirmado'))
-        if not agendado:
+        x = self.bd.linhas("select agendado_para, cozinha_id from pedidos where id = %s and estado = 'confirmado'", (pid,))
+        if not x:
             return
+        agendado, coz = x[0]   # a cozinha pode ter mudado (a dela fechou e o operador passou o pedido)
         if agendado > self.bd.agora + timedelta(minutes=50):   # foi reagendado: espera pela hora nova
             self.agenda.marcar(agendado - timedelta(minutes=45), self.agendado_prepara, coz, pid)
             return
@@ -629,8 +685,7 @@ class Trimestre(Simulacao):
                              (e, 'Nenhuma cozinha consegue fazer nesta data'))
             self.registo['encomendas_canceladas'] = self.registo.get('encomendas_canceladas', 0) + 1
             return
-        coz = R.choice([k for k, v in self.cozinhas.items() if not v.get('pausada')
-                        and not (self.condominio and k == self.condominio['cozinha'])])
+        coz = R.choice([k for k, v in self.cozinhas.items() if not v.get('pausada') and k not in self.cozinhas_condominio])
         self.bd.executar('encomenda_enviar_cozinha', self.func(self.admin), 'select encomenda_enviar_cozinha(%s, %s)', (e, coz))
         self.agenda.marcar(self.bd.agora + timedelta(minutes=R.randint(30, 180)), self.encomenda_cozinha, e, c, coz, tentativa)
 
@@ -782,8 +837,9 @@ class Trimestre(Simulacao):
                     a.marcar(m(dia, h, mi, 45), self.job, 'job_equipas')
         if dia.day == 1 and n > 0:   # o mês anterior: estafetas e folha de salários
             a.marcar(m(dia, 9, 30), self.fim_do_mes, dia - timedelta(days=1))
-        if self.equipa and dia.day == 2:
-            a.marcar(m(dia, 10, 0), self.contas_do_mes)
+        if dia.day == 2:
+            for e in self.equipas:
+                a.marcar(m(dia, 10, 0), self.contas_do_mes, e)
         if semana == 6:
             return
         # Cozinha fechada que ainda tem agendados para hoje: abre a caixa só para os entregar
@@ -798,16 +854,20 @@ class Trimestre(Simulacao):
                 a.marcar(m(dia, 8, 0) + timedelta(minutes=R.randint(0, 720)), self.abrir_app, c)
             if d['activo'] and self.ligada('compromisso_agendados') and R.random() < 0.03 and not d['empresa']:
                 a.marcar(m(dia, 19, 0) + timedelta(minutes=R.randint(0, 150)), self.fazer_agendado, c)
-        for _ in range(R.randint(1, 4)):
+        for _ in range(quantos(2.5 * ESCALA)):
             a.marcar(m(dia, 9, 0) + timedelta(minutes=R.randint(0, 600)), self.visitante)
-        if self.ligada('pedidos_grupo') and R.random() < 0.5:
-            a.marcar(m(dia, 16, 0) + timedelta(minutes=R.randint(0, 90)), self.grupo_em_casa)
+        if self.ligada('pedidos_grupo'):
+            for _ in range(quantos(0.5 * ESCALA)):
+                a.marcar(m(dia, 16, 0) + timedelta(minutes=R.randint(0, 90)), self.grupo_em_casa)
         if self.ligada('encomendas') and semana in (1, 3):
-            a.marcar(m(dia, 10, 0) + timedelta(minutes=R.randint(0, 300)), self.encomendar)
-        if self.equipa and semana < 5:
-            a.marcar(m(dia, 9, 40), self.equipa_do_dia)
-        if self.condominio and n in (60, 80):
-            a.marcar(m(dia, 10, 0), self.sair_do_condominio)
+            for _ in range(quantos(1.0 * ESCALA)):
+                a.marcar(m(dia, 10, 0) + timedelta(minutes=R.randint(0, 300)), self.encomendar)
+        if semana < 5:
+            for e in self.equipas:
+                a.marcar(m(dia, 9, 40), self.equipa_do_dia, e)
+        if n in (60, 80):
+            for cond in self.condominios:
+                a.marcar(m(dia, 10, 0), self.sair_do_condominio, cond)
         if semana == 0 and n >= 7:
             a.marcar(m(dia, 9, 0), self.acertos)
         if semana == 5:
@@ -817,25 +877,28 @@ class Trimestre(Simulacao):
         d = self.clientes[c]
         if d.get('espera'):
             return None   # à espera de vaga no condomínio: pede noutra cozinha
-        if self.condominio and coz == self.condominio['cozinha'] and c not in self.condominio['membros']:
-            coz = self.padrao   # a app só mostra a cozinha do condomínio a quem lá mora
+        cond = self.cozinhas_condominio.get(coz)
+        if cond and c not in cond['membros']:
+            coz = self.cozinha_do(c)   # a app só mostra a cozinha do condomínio a quem lá mora
         return super().fazer_pedido(c, coz, grupo)
 
     def cozinha_do(self, c):
         d = self.clientes[c]
-        if d.get('condominio') and self.condominio and c in self.condominio['membros']:
-            return self.condominio['cozinha']
-        coz = super().cozinha_do(c)
-        if self.condominio and coz == self.condominio['cozinha']:   # a cozinha do condomínio só serve os membros
-            d['cozinha'] = self.padrao
-            coz = self.padrao
-        return coz
+        cond = next((x for x in self.condominios if x['id'] == d.get('condominio_id')), None)
+        if cond and c in cond['membros']:
+            return cond['cozinha']
+        if d.get('cozinha') in self.cozinhas and d['cozinha'] not in self.cozinhas_condominio \
+                and not self.cozinhas[d['cozinha']].get('pausada'):
+            return d['cozinha']
+        livres = [k for k, v in self.cozinhas.items() if k not in self.cozinhas_condominio and not v.get('pausada')]
+        d['cozinha'] = R.choice(livres) if self.ligada('multi_cozinha') and livres else self.padrao
+        return d['cozinha']
 
     def correr(self):
         self.arranque()
         self.padrao = list(self.cozinhas)[0]
         self.bd.hora(luanda(INICIO, 7, 0))
-        for _ in range(25):
+        for _ in range(INICIAIS):
             c = self.novo_cliente()
             self.clientes[c]['convida'] = R.random() < 0.6
         t0 = time.time()
@@ -860,6 +923,8 @@ def main():
     dias = int(sys.argv[1]) if len(sys.argv) > 1 else 90
     dsn = sys.argv[2] if len(sys.argv) > 2 else 'dbname=sim port=5433 host=/var/run/postgresql user=root'
     s = Trimestre(BD(dsn), dias)
+    print(f'{MAX_CLIENTES} clientes · {1 + N_COZINHAS_EXTRA + N_CONDOMINIOS} cozinhas · {N_EMPRESAS} empresas · '
+          f'{N_EQUIPAS} equipas · {N_CONDOMINIOS} condomínios · {N_FRAUDES} redes de fraude', flush=True)
     try:
         s.correr()
     finally:
@@ -867,7 +932,7 @@ def main():
                   'financeiro': s.financeiro, 'injectados': s.injectados, 'eventos': s.eventos, 'mensal': s.mensal,
                   'diario': s.diario, 'accoes': dict(s.bd.accoes), 'esperados': dict(s.bd.esperados),
                   'inesperados': s.bd.inesperados, 'ligadas': sorted(s.ligadas), 'registo': s.registo,
-                  'equipa': s.equipa, 'condominio': s.condominio, 'receitas': s.receitas, 'inicio': INICIO.isoformat(),
+                  'equipas': s.equipas, 'condominios': s.condominios, 'max_clientes': MAX_CLIENTES, 'receitas': s.receitas, 'inicio': INICIO.isoformat(),
                   'tempos': {k: [len(v), sum(v) / len(v), max(v)] for k, v in s.bd.tempos.items() if v}}
         with open(ESTADO, 'wb') as f:
             pickle.dump(estado, f)
