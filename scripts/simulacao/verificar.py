@@ -8,7 +8,8 @@ import time
 
 import psycopg
 
-DSN = 'dbname=sim port=5433 host=/var/run/postgresql user=root'
+import os
+DSN = os.environ.get('SIM_DSN', 'dbname=sim port=5433 host=/var/run/postgresql user=root')
 
 # Cada verificação: nome, SQL que devolve as linhas com PROBLEMAS (vazio = certo), explicação
 VERIFICACOES = [
@@ -22,8 +23,8 @@ VERIFICACOES = [
      """select id from pedidos p
          where estado in ('entregue_pago', 'estornado')
            and (select coalesce(sum((x ->> 'valor')::numeric), 0) from jsonb_array_elements(p.parcelas) x)
-               + credito_indicacao_usado + pago_pacote <> subtotal + taxa_entrega - desconto_indicacao""",
-     'Dinheiro/electrónico + saldo + pacote = valor final.'),
+               + credito_indicacao_usado + pago_pacote + valor_empresa + pago_antes <> subtotal + taxa_entrega - desconto_indicacao""",
+     'Dinheiro/electrónico + saldo + pacote + conta da empresa/do mês + pago antes = valor final.'),
     ('Estornos compensam as vendas',
      """select p.id from pedidos p where p.estado = 'estornado'
            and (select coalesce(sum(valor_total), 0) from vendas v where v.pedido_id = p.id) <> 0""",
@@ -33,8 +34,8 @@ VERIFICACOES = [
      'Só há venda depois de entregue e pago.'),
     ('Nenhum pedido ficou a meio',
      """select id, estado, criado_em from pedidos where estado in ('pendente', 'confirmado', 'em_preparacao', 'em_entrega')
-          and criado_em < now() - interval '1 day'""",
-     'Todos os pedidos de dias anteriores acabaram entregues, cancelados ou estornados.'),
+          and criado_em < now() - interval '1 day' and coalesce(agendado_para, criado_em) < now() - interval '1 day'""",
+     'Todos os pedidos de dias anteriores acabaram entregues, cancelados ou estornados (os agendados para depois contam à parte).'),
     ('Todas as caixas fechadas e com o esperado certo',
      """select c.id, c.data, c.fechamento ->> 'esperado' as esperado,
                coalesce(c.troco_inicial, 0)
@@ -69,10 +70,13 @@ VERIFICACOES = [
             or l.indicador_id <> g.indicador_id""",
      'Valor = o garantido na ligação (mesmo depois de mudar o parâmetro); nada depois do fim do período.'),
     ('Pedidos de indicados no período têm ganho',
-     """select p.id from pedidos p join ligacoes_indicacao l on l.indicado_id = p.cliente_id
-         where p.estado = 'entregue_pago' and p.entregue_em <= l.expira_em
-           and not exists (select 1 from ganhos_indicacao g where g.pedido_id = p.id)""",
-     'Cada pedido pago de um amigo, dentro do período, gera um ganho (confirmado, em verificação ou anulado).'),
+     """select p.id from pedidos p join ligacoes_indicacao l on l.indicado_id = p.cliente_id cross join parametros pa
+         where pa.unico and p.estado = 'entregue_pago' and p.entregue_em <= l.expira_em
+           and not exists (select 1 from ganhos_indicacao g where g.pedido_id = p.id)
+           and not (l.primeiro_pedido_id = p.id and not pa.comissao_primeiro_pedido)
+           and not pedido_com_beneficio_equipa(p.id)""",
+     'Cada pedido pago de um amigo, dentro do período, gera um ganho — menos o 1.º pedido (sem comissão) e os pedidos '
+     'que dão benefício à equipa no trabalho.'),
     ('Estornos anulam o ganho do pedido',
      """select g.id from ganhos_indicacao g join pedidos p on p.id = g.pedido_id
          where p.estado = 'estornado' and g.estado in ('confirmado', 'em_verificacao')""",
@@ -143,6 +147,78 @@ VERIFICACOES = [
     ('Reclamações das avaliações baixas',
      """select a.id from avaliacoes a where a.estrelas <= 2 and not exists (select 1 from reclamacoes r where r.pedido_id = a.pedido_id)""",
      'Cada avaliação de 1 ou 2 estrelas abre uma reclamação.'),
+    # ---- Funcionalidades novas (grupos em casa, pagar antes, agendados, encomendas, equipas, condomínio,
+    #      testes A/B, acertos, estafetas e salários)
+    ('Pagar antes: o pago no pedido é o que as Finanças confirmaram',
+     """select p.id from pedidos p
+         where p.pago_antes <> coalesce((select sum(a.valor) from pagamentos_antecipados a
+                                          where a.pedido_id = p.id and a.estado = 'confirmado'), 0)""",
+     'Só conta como pago antes o que foi confirmado; os rejeitados não descontam nada.'),
+    ('Pagar antes: nenhuma referência usada duas vezes',
+     """select referencia_chave from pagamentos_antecipados where estado <> 'rejeitado' group by 1 having count(*) > 1""",
+     'A mesma referência Multicaixa/Unitel Money não paga dois pedidos.'),
+    ('Encomendas aceites viram um pedido agendado com o preço aprovado',
+     """select e.id from encomendas e left join pedidos p on p.id = e.pedido_id
+         where e.estado = 'confirmada' and (p.id is null or p.agendado_para is null or p.subtotal <> e.preco)""",
+     'Cada encomenda aceite pelo cliente tem pedido, hora marcada e o preço que o operador aprovou.'),
+    ('Encomendas: nenhuma ficou esquecida',
+     """select id, estado from encomendas where estado not in ('confirmada', 'recusada', 'cancelada')
+          and criado_em < now() - interval '3 days'""",
+     'Todas as encomendas tiveram resposta (aceite, recusada ou cancelada).'),
+    ('Equipas: no máximo um almoço por colega por dia na conta do mês',
+     """select p.cliente_id, g.dia_equipa from pedidos p join pedidos_grupo g on g.id = p.grupo_id
+         where g.equipa_id is not null and p.estado <> 'cancelado' and p.valor_empresa > 0
+         group by 1, 2 having count(*) > 1""",
+     'O limite diário da conta do mês foi respeitado.'),
+    ('Equipas: conta do mês de cada colega dentro do limite',
+     """select p.cliente_id, date_trunc('month', p.criado_em) from pedidos p join pedidos_grupo g on g.id = p.grupo_id
+          join equipas e on e.id = g.equipa_id
+         where p.estado = 'entregue_pago' group by 1, 2, e.limite_mensal having sum(p.valor_empresa) > e.limite_mensal""",
+     'Nenhum colega passou o limite mensal da conta.'),
+    ('Equipas: benefício só desbloqueia depois de o colega pagar o mês',
+     """select b.id from equipa_beneficios b
+         where b.estado in ('desbloqueado', 'pago')
+           and coalesce((select sum(valor) from contas_mes_pagamentos c where c.equipa_id = b.equipa_id and c.cliente_id = b.cliente_id
+                          and c.mes = b.mes and c.estado = 'confirmado'), 0)
+             < (select coalesce(sum(p.valor_empresa), 0) from pedidos p join pedidos_grupo g on g.id = p.grupo_id
+                 where g.equipa_id = b.equipa_id and p.cliente_id = b.cliente_id and p.estado = 'entregue_pago'
+                   and date_trunc('month', g.dia_equipa) = b.mes)""",
+     'A responsável só recebe o benefício do que os colegas já pagaram.'),
+    ('Equipas: pedidos com benefício não dão também ganha-ganha',
+     """select b.pedido_id from equipa_beneficios b join ganhos_indicacao g on g.pedido_id = b.pedido_id where b.estado <> 'anulado'""",
+     'O mesmo almoço não paga duas vezes (benefício da equipa e Convida e Ganha).'),
+    ('Condomínio: membros activos nunca passam as vagas',
+     """select c.id from condominios c
+         where (select count(*) from condominio_membros m where m.condominio_id = c.id and m.estado = 'activo') > c.vagas""",
+     'A lista de espera segura quem chega depois de as vagas acabarem.'),
+    ('Condomínio: a cozinha do condomínio só serve moradores',
+     """select p.id from pedidos p join condominios c on c.cozinha_id = p.cozinha_id
+         where p.estado <> 'cancelado'
+           and not exists (select 1 from condominio_membros m where m.condominio_id = c.id and m.cliente_id = p.cliente_id
+                            and m.criado_em <= p.criado_em and (m.removido_em is null or m.removido_em > p.criado_em))""",
+     'Ninguém de fora do condomínio pediu à cozinha do condomínio.'),
+    ('Testes A/B: cada cliente fica sempre no mesmo grupo',
+     """select experiencia, cliente_id from experiencia_visitas group by 1, 2 having count(distinct variante) > 1""",
+     'A variante A ou B não muda de dia para dia.'),
+    ('Testes A/B: grupos equilibrados',
+     """select experiencia from experiencia_visitas group by 1
+        having abs(count(distinct cliente_id) filter (where variante = 'A') - count(distinct cliente_id) filter (where variante = 'B'))
+               > 0.3 * count(distinct cliente_id)""",
+     'A e B têm um número parecido de clientes (diferença até 30%).'),
+    ('Acertos: nenhuma cozinha recebeu mais do que o saldo da semana',
+     """select a.id from acertos_cozinha a
+         where (select coalesce(sum(valor), 0) from acertos_pagamentos x where x.acerto_id = a.id and x.deletado_em is null) > abs(a.saldo)""",
+     'Os pagamentos de cada acerto não passam o saldo.'),
+    ('Acertos: uma semana fechada uma só vez por cozinha',
+     """select cozinha_id, semana_inicio from acertos_cozinha where deletado_em is null group by 1, 2 having count(*) > 1""",
+     'Sem acertos repetidos.'),
+    ('Estafetas: cada mês pago uma vez',
+     """select funcionario_id, mes from estafetas_mes where pago_em is not null group by 1, 2 having count(*) > 1""",
+     'Sem pagamentos repetidos aos estafetas.'),
+    ('Salários: folha fechada e toda paga, líquido = bruto − INSS − IRT',
+     """select l.id from rh_folha_linhas l join rh_folhas f on f.mes = l.mes
+         where f.estado = 'fechada' and (l.pago_em is null or l.liquido <> l.bruto - l.inss_trabalhador - l.irt - coalesce(l.descontos, 0))""",
+     'Cada linha da folha fechada foi paga e as contas do recibo batem.'),
     ('Todas as reclamações decididas',
      """select id from reclamacoes where estado = 'aberta' and criado_em < now() - interval '2 days'""",
      'O gerente respondeu a todas.'),

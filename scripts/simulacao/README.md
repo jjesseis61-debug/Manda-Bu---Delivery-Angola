@@ -66,3 +66,22 @@ python3 relatorio.py
 - `simular.py`: o calendário do ano e o plano de cada dia.
 - `verificar.py`: as verificações (dinheiro, stock, pacotes, ganhos, notificações, grupos, doses, cancelamentos).
 - `relatorio.py`: os números, o fecho de cada mês, a fraude, a privacidade, o desempenho e as filas dos agentes.
+
+## Teste de 3 meses com 100 clientes (todas as funcionalidades)
+
+`trimestre.py` usa o mesmo motor e junta o que veio depois da simulação do ano:
+- grupos em casa e «pagar antes»;
+- agendados com presença;
+- receitas e encomendas;
+- campanhas e condomínio;
+- equipas no trabalho;
+- testes A/B;
+- visitante;
+- despesas, acertos semanais, estafetas e salários.
+
+O relatório está em `docs/TESTE_3_MESES.md`.
+
+```bash
+python3 trimestre.py 90 "dbname=sim host=/tmp/mbsim port=5433 user=root"
+SIM_DSN="dbname=sim host=/tmp/mbsim port=5433 user=root" python3 verificar.py
+```

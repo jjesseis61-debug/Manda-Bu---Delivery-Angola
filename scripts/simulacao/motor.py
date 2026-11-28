@@ -61,7 +61,10 @@ class BD:
         if quem is None:
             return
         tipo, uid = quem
-        if tipo == 'servico':
+        if tipo == 'visitante':   # quem abre o link sem conta (site público)
+            cur.execute("select set_config('request.jwt.claims', %s, true)", ('{"role": "anon"}',))
+            cur.execute('set local role anon')
+        elif tipo == 'servico':
             cur.execute("select set_config('request.jwt.claims', %s, true)", ('{"role": "service_role"}',))
             cur.execute('set local role service_role')
         else:
