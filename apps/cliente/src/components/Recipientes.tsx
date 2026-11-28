@@ -1,7 +1,10 @@
 // Recipientes do balcão e o tabuleiro com o prato servido (balcão, linhas do pedido).
 // Tudo desenhado na app, sem imagens para descarregar (Prahalad: poupa dados); a fotografia da comida
 // aparece dentro do recipiente, ou o emoji quando não há fotografia.
+import { useState } from 'react';
 import { Animated, Image, Pressable, Text, View } from 'react-native';
+
+import { BrilhoBebida, FundoTabuleiro, PratoPorcelana, Talheres, VolumeDaComida, pocoDoPrato } from '@/components/Mesa';
 
 import type { Recipiente, TipoGrupo } from '@/lib/balcaoPanelas';
 import { emojiOpcao } from '@/lib/opcoes';
@@ -11,7 +14,6 @@ import { cores } from '@/lib/tema';
 export type Desenho = { id: string; nome: string; foto_url?: string | null };
 
 export const TAMANHO = 104;
-const MADEIRA = '#F2E6D8';
 
 /** Fotografia (ou emoji, sem fotografia), com o recorte pedido */
 export function Comida({ opcao, largura, altura, raioCanto }: { opcao: Desenho; largura: number | `${number}%`; altura: number | `${number}%`; raioCanto: number }) {
@@ -51,6 +53,7 @@ export function Bebida({ tipo, opcao, escolhida, vazia, escala = 1 }: { tipo: 'c
         ) : (
           <Comida opcao={opcao} largura="100%" altura="100%" raioCanto={0} />
         )}
+        <BrilhoBebida largura={largura} altura={altura} tipo={tipo} />
       </View>
     </View>
   );
@@ -186,8 +189,8 @@ function Zona({ itens, largura, altura, rotulo }: { itens: Desenho[]; largura: n
           height: altura,
           borderWidth: rotulo ? 1.5 : 0,
           borderStyle: 'dashed',
-          borderColor: '#CFCFCF',
-          backgroundColor: rotulo ? 'transparent' : '#F6F6F6',
+          borderColor: '#D5CFC5',
+          backgroundColor: 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
         }}>
@@ -226,26 +229,18 @@ type PropsTabuleiro = {
  */
 export function Tabuleiro({ zonas, prato, mostrarVazios, inteiro, aoTocar, rotuloAcessivel, salto }: PropsTabuleiro) {
   const k = prato / 150;
-  const dentro = prato - 24 * k;
+  const [tam, setTam] = useState({ l: 0, a: 0 });
+  const dentro = pocoDoPrato(prato);
   const meio = dentro / 2;
   const comRotulos = !!mostrarVazios;
   const bebida = zonas.bebida[0] ?? null;
   const tipoBebida: 'copo' | 'lata' = bebida?.recipiente === 'copo' ? 'copo' : 'lata';
-  const sobremesaD = prato * 0.42;
+  const sobremesaD = prato * 0.46;
+  const comTalheres = k >= 0.6;
 
   const pratoPrincipal = (
-    <Animated.View
-      style={{
-        width: prato,
-        height: prato,
-        borderRadius: prato / 2,
-        backgroundColor: '#fff',
-        borderWidth: Math.max(2, 6 * k),
-        borderColor: '#EDEDED',
-        alignItems: 'center',
-        justifyContent: 'center',
-        transform: salto ? [{ scale: salto }] : undefined,
-      }}>
+    <Animated.View style={{ width: prato, height: prato, alignItems: 'center', justifyContent: 'center', transform: salto ? [{ scale: salto }] : undefined }}>
+      <PratoPorcelana d={prato} />
       <View style={{ width: dentro, height: dentro, borderRadius: dentro / 2, overflow: 'hidden', flexDirection: 'row', gap: inteiro ? 0 : Math.max(1, 2 * k) }}>
         {inteiro ? (
           <Comida opcao={inteiro} largura={dentro} altura={dentro} raioCanto={dentro / 2} />
@@ -258,13 +253,32 @@ export function Tabuleiro({ zonas, prato, mostrarVazios, inteiro, aoTocar, rotul
             </View>
           </>
         )}
+        {(inteiro || zonas.base.length + zonas.proteina.length + zonas.acompanhamento.length > 0) && <VolumeDaComida d={dentro} />}
       </View>
     </Animated.View>
   );
 
   const temSobremesa = zonas.sobremesa.length > 0;
+  const pocoSobremesa = pocoDoPrato(sobremesaD);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 * k + 2, backgroundColor: MADEIRA, borderRadius: 14 * k + 2, padding: 6 * k + 2, flexShrink: 1, flexWrap: 'wrap' }}>
+    <View
+      onLayout={(e) => setTam({ l: e.nativeEvent.layout.width, a: e.nativeEvent.layout.height })}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7 * k + 2,
+        borderRadius: 16 * k + 4,
+        paddingVertical: 12 * k + 5,
+        paddingHorizontal: 18 * k + 7,
+        flexShrink: 1,
+        flexWrap: 'wrap',
+        shadowColor: '#2A1606',
+        shadowOpacity: 0.35,
+        shadowRadius: 10 * k + 2,
+        shadowOffset: { width: 0, height: 5 * k + 1 },
+        elevation: 6,
+      }}>
+      <FundoTabuleiro largura={tam.l} altura={tam.a} k={k} />
       {aoTocar ? (
         <Pressable onPress={aoTocar} accessibilityRole="button" accessibilityLabel={rotuloAcessivel}>
           {pratoPrincipal}
@@ -272,6 +286,11 @@ export function Tabuleiro({ zonas, prato, mostrarVazios, inteiro, aoTocar, rotul
       ) : (
         <View accessible={!!rotuloAcessivel} accessibilityLabel={rotuloAcessivel}>
           {pratoPrincipal}
+        </View>
+      )}
+      {comTalheres && (
+        <View accessible={false} importantForAccessibility="no-hide-descendants">
+          <Talheres altura={prato * 0.9} />
         </View>
       )}
       {zonas.lado.length > 0 && (
@@ -288,17 +307,22 @@ export function Tabuleiro({ zonas, prato, mostrarVazios, inteiro, aoTocar, rotul
           <View
             accessible
             accessibilityLabel={`Sobremesa: ${zonas.sobremesa.map((o) => o.nome.trim()).join(', ')}`}
-            style={{ width: sobremesaD, height: sobremesaD, borderRadius: sobremesaD / 2, backgroundColor: '#fff', borderWidth: Math.max(1.5, 4 * k), borderColor: '#EDEDED', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexDirection: 'row' }}>
-            {zonas.sobremesa.map((o) => (
-              <Comida key={o.id} opcao={o} largura={(sobremesaD - 10 * k) / zonas.sobremesa.length} altura={sobremesaD - 10 * k} raioCanto={zonas.sobremesa.length === 1 ? (sobremesaD - 10 * k) / 2 : 0} />
-            ))}
+            style={{ width: sobremesaD, height: sobremesaD, alignItems: 'center', justifyContent: 'center' }}>
+            <PratoPorcelana d={sobremesaD} />
+            <View style={{ width: pocoSobremesa, height: pocoSobremesa, borderRadius: pocoSobremesa / 2, overflow: 'hidden', flexDirection: 'row' }}>
+              {zonas.sobremesa.map((o) => (
+                <Comida key={o.id} opcao={o} largura={pocoSobremesa / zonas.sobremesa.length} altura={pocoSobremesa} raioCanto={zonas.sobremesa.length === 1 ? pocoSobremesa / 2 : 0} />
+              ))}
+              <VolumeDaComida d={pocoSobremesa} />
+            </View>
           </View>
         ) : (
           <View
             accessible
             accessibilityLabel="Sem sobremesa"
-            style={{ width: sobremesaD, height: sobremesaD, borderRadius: sobremesaD / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#CFCFCF', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: 9, color: '#9A9A9A' }}>sobremesa</Text>
+            style={{ width: sobremesaD, height: sobremesaD, alignItems: 'center', justifyContent: 'center' }}>
+            <PratoPorcelana d={sobremesaD} />
+            <Text style={{ fontSize: 9, color: '#9A938A' }}>sobremesa</Text>
           </View>
         ))}
       {bebida ? (
@@ -310,8 +334,8 @@ export function Tabuleiro({ zonas, prato, mostrarVazios, inteiro, aoTocar, rotul
           <View
             accessible
             accessibilityLabel="Sem bebida"
-            style={{ width: 44 * k, height: 64 * k, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#CFCFCF', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: 9, color: '#9A9A9A' }}>bebida</Text>
+            style={{ width: 44 * k, height: 64 * k, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.75)', backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 9, color: '#FFFFFF', fontWeight: '600' }}>bebida</Text>
           </View>
         )
       )}
