@@ -186,6 +186,7 @@ export function instanteLuanda(dia: string, hora: string): string | null {
 
 /** Nome do alerta de um agendado */
 export const NOME_ALERTA: Record<string, string> = {
+  cozinha_fechada: 'Cozinha fechada',
   fora_de_horario: 'Fora do horário do prato',
   doses: 'Doses insuficientes',
   hora_cheia: 'Hora cheia',
@@ -260,4 +261,18 @@ export function linkRota(paragens: ParagemMapa[]): string | null {
   return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(c(destino))}${
     meio ? `&waypoints=${encodeURIComponent(meio)}` : ''
   }`;
+}
+
+/**
+ * Cozinhas para onde se pode passar um agendado cuja cozinha está fechada: as outras cozinhas activas.
+ * O servidor confirma o resto (aberta à hora marcada, o mesmo prato, condomínio).
+ */
+export function cozinhasParaPassar(
+  pedido: { cozinha_id: string | null; grupo: boolean; estado: string },
+  alertasDoPedido: { tipo: string }[],
+  cozinhas: { id: string; nome: string; estado: string }[],
+): { id: string; nome: string }[] {
+  if (pedido.grupo || !['pendente', 'confirmado'].includes(pedido.estado)) return [];
+  if (!alertasDoPedido.some((x) => x.tipo === 'cozinha_fechada')) return [];
+  return cozinhas.filter((k) => k.id !== pedido.cozinha_id && k.estado === 'activa').map((k) => ({ id: k.id, nome: k.nome }));
 }

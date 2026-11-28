@@ -1,4 +1,4 @@
-import { agrupar, diaLuanda, estadoAlerta, faltam, horaMinLuanda, instanteLuanda, intervaloDo, linhasCsvAgendados, linkRota, paragensDoMapa, resumoPorZona, linkWhatsapp, listaProducao, nomeDia, comoPedido } from '../agendados';
+import { agrupar, diaLuanda, estadoAlerta, faltam, horaMinLuanda, instanteLuanda, intervaloDo, linhasCsvAgendados, linkRota, paragensDoMapa, resumoPorZona, linkWhatsapp, listaProducao, nomeDia, comoPedido, cozinhasParaPassar } from '../agendados';
 import type { AgendadoOperador } from '../tipos';
 
 function agendado(over: Partial<AgendadoOperador>): AgendadoOperador {
@@ -142,5 +142,22 @@ describe('mapa do dia', () => {
     expect(url).toContain('destination=-8.9%2C13.3');
     expect(url).toContain('waypoints=-8.8%2C13.2');
     expect(linkRota([])).toBeNull();
+  });
+});
+
+describe('cozinhasParaPassar', () => {
+  const cozinhas = [
+    { id: 'k1', nome: 'Um', estado: 'activa' },
+    { id: 'k2', nome: 'Dois', estado: 'activa' },
+    { id: 'k3', nome: 'Três', estado: 'pausada' },
+  ];
+  const fechada = [{ tipo: 'cozinha_fechada' }];
+  it('só aparece com o alerta de cozinha fechada e mostra as outras cozinhas activas', () => {
+    expect(cozinhasParaPassar({ cozinha_id: 'k1', grupo: false, estado: 'confirmado' }, fechada, cozinhas)).toEqual([{ id: 'k2', nome: 'Dois' }]);
+    expect(cozinhasParaPassar({ cozinha_id: 'k1', grupo: false, estado: 'confirmado' }, [{ tipo: 'doses' }], cozinhas)).toEqual([]);
+  });
+  it('não oferece para grupos nem pedidos já em preparação', () => {
+    expect(cozinhasParaPassar({ cozinha_id: 'k1', grupo: true, estado: 'confirmado' }, fechada, cozinhas)).toEqual([]);
+    expect(cozinhasParaPassar({ cozinha_id: 'k1', grupo: false, estado: 'em_preparacao' }, fechada, cozinhas)).toEqual([]);
   });
 });

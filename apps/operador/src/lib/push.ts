@@ -67,7 +67,7 @@ export function rotaDaNotificacao(dados: unknown): '/equipa' | '/pacotes' | '/en
   if (codigo === 'N28') return '/compras';
   if (codigo === 'N29') return '/atendimento';
   if (codigo === 'N40') return '/otp-codigos';
-  if (codigo === 'N41') return '/agendados';
+  if (codigo === 'N41' || codigo === 'N46') return '/agendados';
   if (codigo === 'N42') return '/relatorios';
   if (codigo === 'N45') return '/acertos';
   return null;

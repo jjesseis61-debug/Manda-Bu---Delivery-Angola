@@ -8,6 +8,7 @@ import { ACarregar, Aviso, Botao, Campo, Cartao, Ecra, Escolha, Paragrafo, Subti
 import {
   agrupar,
   comoPedido,
+  cozinhasParaPassar,
   diaLuanda,
   estadoAlerta,
   faltam,
@@ -27,7 +28,7 @@ import {
   type LinhaProducao,
   type Periodo,
 } from '@/lib/agendados';
-import { agendadosOperador, alertasAgendados, lerCozinhas, mudarEstado, reagendarPedido, type AlertaAgendado } from '@/lib/api';
+import { agendadosOperador, alertasAgendados, lerCozinhas, mudarEstado, passarPedidoCozinha, reagendarPedido, type AlertaAgendado } from '@/lib/api';
 import { escaparHtml, exportarCsv, imprimirHtml } from '@/lib/exportar';
 import { formatarKz, mensagemErro, nomeEstadoPedido, paraCsv } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
@@ -42,6 +43,7 @@ const MOTIVOS_CANCELAMENTO = [
   'A cozinha não conseguiria entregar a horas',
   'Endereço fora da zona de entrega',
   'O cliente pediu para cancelar',
+  'A cozinha está fechada nesse dia',
 ];
 
 const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
@@ -151,6 +153,7 @@ export default function Agendados() {
     const meusAlertas = alertas.filter((x) => x.pedido_id === a.pedido_id);
     const emReagendar = reagendar?.pedido === a.pedido_id ? reagendar : null;
     const novaHora = emReagendar ? instanteLuanda(emReagendar.dia, emReagendar.hora) : null;
+    const destinos = gerir ? cozinhasParaPassar(a, meusAlertas, cozinhas) : [];
     return (
       <View
         key={a.pedido_id}
@@ -243,6 +246,25 @@ export default function Agendados() {
         )}
         {expandido && !emCancelar && !emReagendar && (
           <View style={{ gap: espaco.s }}>
+            {destinos.length > 0 && (
+              <View style={{ gap: espaco.xs }}>
+                <Text style={{ fontWeight: '700' }}>A cozinha está fechada: passa o pedido para outra (mesmo preço)</Text>
+                {destinos.map((k) => (
+                  <Botao
+                    key={k.id}
+                    titulo={`Passar para ${k.nome}`}
+                    variante="secundario"
+                    aCarregar={ocupado === a.pedido_id}
+                    aoCarregar={() =>
+                      correr(a.pedido_id, () => passarPedidoCozinha(a.pedido_id, k.id), `Pedido passado para ${k.nome}; o cliente foi avisado.`)
+                    }
+                  />
+                ))}
+                <Paragrafo suave>
+                  Ou cancela com o motivo «A cozinha está fechada nesse dia». Se o cliente pagou antes, as Finanças devolvem em Pagamentos antes.
+                </Paragrafo>
+              </View>
+            )}
             {gerir && a.estado === 'pendente' && (
               <Botao
                 titulo="Confirmar agora"

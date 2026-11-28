@@ -1182,13 +1182,18 @@ export async function agendadosOperador(inicio: string, fim: string, cozinha: st
 }
 
 /** Alertas dos agendados: prato fora do horário, doses insuficientes, hora cheia */
-export type AlertaAgendado = { pedido_id: string; tipo: 'fora_de_horario' | 'doses' | 'hora_cheia'; detalhe: string };
+export type AlertaAgendado = { pedido_id: string; tipo: 'cozinha_fechada' | 'fora_de_horario' | 'doses' | 'hora_cheia'; detalhe: string };
 export async function alertasAgendados(inicio: string, fim: string, cozinha: string | null): Promise<AlertaAgendado[]> {
   return (
     (verificar(
       await supabase.rpc('alertas_agendados', { p_inicio: inicio, p_fim: fim, p_cozinha: cozinha }),
     ) as AlertaAgendado[]) ?? []
   );
+}
+
+/** Passar um agendado para outra cozinha (a dele fechou): mesmo preço, o cliente é avisado */
+export async function passarPedidoCozinha(pedidoId: string, cozinhaId: string): Promise<void> {
+  verificar(await supabase.rpc('passar_pedido_cozinha', { p_pedido: pedidoId, p_cozinha: cozinhaId }));
 }
 
 /** Reagendar a pedido do cliente (20 min a 14 dias); o cliente é avisado */
