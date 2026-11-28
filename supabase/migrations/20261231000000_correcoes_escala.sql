@@ -14,31 +14,29 @@ do $$
 declare
   v_def  text;
   v_novo text;
+  v_n    int;
 begin
+  -- Substituições que não dependem dos espaços nem das mudanças de linha (\s+)
   v_def := pg_get_functiondef('gerar_estimulos_mes(integer, integer)'::regprocedure);
-  v_novo := replace(v_def,
-    $s$  select * into par from parametros where unico;
-$s$,
-    $s$  select * into par from parametros where unico;
-
+  v_novo := regexp_replace(v_def,
+    'select\s+\*\s+from\s*\(\s*select\s+f\.id\s+as\s+funcionario_id\s*,\s*split_part\(\s*trim\(\s*f\.nome\s*\)\s*,\s*'' ''\s*,\s*1\s*\)\s+as\s+nome\s*,\s*metricas_funcionario\(\s*f\.id\s*,\s*v_ini\s*\)\s+as\s+met\s*,\s*metricas_funcionario\(\s*f\.id\s*,\s*v_ant\s*\)\s+as\s+ant\s+from\s+funcionarios\s+f\s+where\s+f\.deletado_em\s+is\s+null\s*\)\s*s',
+    'select * from pg_temp.mb_metricas_mes s');
+  v_novo := regexp_replace(v_novo,
+    'from\s*\(\s*select\s+metricas_funcionario\(\s*f\.id\s*,\s*v_ini\s*\)\s+as\s+met\s+from\s+funcionarios\s+f\s+where\s+f\.deletado_em\s+is\s+null\s*\)\s*s\s*;',
+    'from pg_temp.mb_metricas_mes s;');
+  v_novo := regexp_replace(v_novo,
+    'select\s+\*\s+into\s+par\s+from\s+parametros\s+where\s+unico\s*;',
+    'select * into par from parametros where unico;
   -- As métricas de cada funcionário (deste mês e do anterior) calculam-se uma só vez
   drop table if exists pg_temp.mb_metricas_mes;
   create temp table mb_metricas_mes on commit drop as
-    select f.id as funcionario_id, split_part(trim(f.nome), ' ', 1) as nome,
+    select f.id as funcionario_id, split_part(trim(f.nome), '' '', 1) as nome,
            metricas_funcionario(f.id, v_ini) as met, metricas_funcionario(f.id, v_ant) as ant
-      from funcionarios f where f.deletado_em is null;
-$s$);
-  v_novo := replace(v_novo,
-    $s$    from (select metricas_funcionario(f.id, v_ini) as met from funcionarios f where f.deletado_em is null) s;$s$,
-    $s$    from pg_temp.mb_metricas_mes s;$s$);
-  v_novo := replace(v_novo,
-    $s$    select * from (select f.id as funcionario_id, split_part(trim(f.nome), ' ', 1) as nome,
-                          metricas_funcionario(f.id, v_ini) as met, metricas_funcionario(f.id, v_ant) as ant
-                     from funcionarios f where f.deletado_em is null) s$s$,
-    $s$    select * from pg_temp.mb_metricas_mes s$s$);
-  if v_novo = v_def or position('metricas_funcionario(f.id' in replace(v_novo, 'metricas_funcionario(f.id, v_ini) as met, metricas_funcionario(f.id, v_ant) as ant
-      from funcionarios f where f.deletado_em is null;', '')) > 0 then
-    raise exception 'gerar_estimulos_mes não tem o formato esperado';
+      from funcionarios f where f.deletado_em is null;');
+  -- Tem de ficar exactamente: 2 cálculos (na tabela temporária) e 2 leituras da tabela
+  v_n := (length(v_novo) - length(replace(v_novo, 'metricas_funcionario(', ''))) / length('metricas_funcionario(');
+  if v_n <> 2 or (length(v_novo) - length(replace(v_novo, 'from pg_temp.mb_metricas_mes s', ''))) / length('from pg_temp.mb_metricas_mes s') <> 2 then
+    raise exception 'gerar_estimulos_mes não tem o formato esperado (% cálculos)', v_n;
   end if;
   execute v_novo;
 end $$;
