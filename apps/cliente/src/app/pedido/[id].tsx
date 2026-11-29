@@ -292,7 +292,8 @@ export default function PedidoDetalhe() {
           <PartilharCodigo />
         </>
       )}
-      {fimDePedido && <Botao titulo="Voltar ao início" variante="secundario" aoCarregar={() => router.replace('/inicio')} />}
+      {(fimDePedido || terminado) && <Botao titulo="Voltar ao início" variante="secundario" aoCarregar={() => router.replace('/inicio')} />}
+      {terminado && !fimDePedido && <Botao titulo="Os meus pedidos" variante="texto" aoCarregar={() => router.replace('/pedidos')} />}
     </Ecra>
   );
 }

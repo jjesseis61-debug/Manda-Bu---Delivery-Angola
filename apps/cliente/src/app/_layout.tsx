@@ -3,6 +3,7 @@ import { type Href, Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { BotaoInicio } from '@/components/BotaoInicio';
 import { EcraCadeado } from '@/components/EcraCadeado';
 import { CadeadoProvider } from '@/lib/cadeadoContexto';
 import { CarrinhoProvider } from '@/lib/carrinho';
@@ -60,14 +61,16 @@ export default function LayoutRaiz() {
       <CarrinhoProvider>
         <EfeitosSessao />
         <Stack
-          screenOptions={{
+          screenOptions={({ navigation }) => ({
             headerTintColor: cores.marca,
             headerTitleStyle: { color: cores.texto },
             headerBackButtonDisplayMode: 'minimal',
-          }}>
+            // Aberto directamente (notificação, link): sem ecrã anterior, mostra o caminho para o início
+            ...(navigation.canGoBack() ? {} : { headerLeft: () => <BotaoInicio /> }),
+          })}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="entrar" options={{ headerShown: false }} />
-          <Stack.Screen name="registo" options={{ title: 'Criar conta', headerBackVisible: false }} />
+          <Stack.Screen name="registo" options={{ title: 'Criar conta', headerBackVisible: false, headerLeft: () => null }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="convite/[codigo]" options={{ headerShown: false }} />
           <Stack.Screen name="p/[id]" options={{ headerShown: false }} />
