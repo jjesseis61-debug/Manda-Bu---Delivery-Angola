@@ -3,6 +3,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { avisosDesligados, useEstadoAvisos } from '@/components/LigarAvisos';
 import { LoginNecessario } from '@/components/LoginNecessario';
 import { contarAvisosNovos } from '@/lib/api';
 import { cores } from '@/lib/tema';
@@ -11,6 +12,8 @@ import { cores } from '@/lib/tema';
 export function Sino() {
   const router = useRouter();
   const [novos, setNovos] = useState(0);
+  // Versão web com os avisos desligados: o sino mostra-o (e abre os avisos, onde se ligam)
+  const desligados = avisosDesligados(useEstadoAvisos());
   useFocusEffect(
     useCallback(() => {
       const ler = () => void contarAvisosNovos().then(setNovos).catch(() => undefined);
@@ -22,11 +25,16 @@ export function Sino() {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={novos > 0 ? `Avisos, ${novos} por ler` : 'Avisos'}
+      accessibilityLabel={`Avisos${novos > 0 ? `, ${novos} por ler` : ''}${desligados ? ', avisos desligados' : ''}`}
       onPress={() => router.push('/avisos')}
       hitSlop={10}
-      style={{ marginRight: 16 }}>
-      <Ionicons name={novos > 0 ? 'notifications' : 'notifications-outline'} size={24} color={cores.marca} />
+      style={{ marginRight: 16, alignItems: 'center' }}>
+      <Ionicons
+        name={desligados ? 'notifications-off-outline' : novos > 0 ? 'notifications' : 'notifications-outline'}
+        size={24}
+        color={cores.marca}
+      />
+      {desligados && <Text style={{ fontSize: 9, color: cores.textoSuave, marginTop: -2 }}>desligados</Text>}
       {novos > 0 && (
         <View
           style={{

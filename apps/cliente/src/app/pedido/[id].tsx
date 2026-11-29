@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 
 import { AcompanharEntrega } from '@/components/AcompanharEntrega';
 import { CompromissoPresenca } from '@/components/CompromissoPresenca';
+import { CartaoLigarAvisos } from '@/components/LigarAvisos';
 import { PagarAntes } from '@/components/PagarAntes';
 import { PartilharCodigo } from '@/components/PartilharCodigo';
 import { PessoasComoTu } from '@/components/PessoasComoTu';
@@ -158,9 +159,14 @@ export default function PedidoDetalhe() {
         <Aviso>
           {atraso.motivo
             ? `O teu pedido vai atrasar${atraso.mais_minutos ? ` cerca de ${atraso.mais_minutos} minutos` : ''}: ${atraso.motivo}. Pedimos desculpa pela espera.`
-            : 'O teu pedido está a demorar mais do que o previsto. Já avisámos a cozinha.'}
+            : pedido.estado === 'pendente'
+              ? 'O teu pedido ainda está à espera que a cozinha o confirme. A nossa equipa já está a tratar disso.'
+              : 'O teu pedido está a demorar mais do que o previsto. Já avisámos a cozinha.'}
         </Aviso>
       )}
+
+      {/* Avisos desligados neste navegador: pedir agora, quando o aviso vale (o pedido em curso) */}
+      {!terminado && <CartaoLigarAvisos contexto="pedido" />}
 
       {/* Agendado: «Vais estar em … às …?» (teste do compromisso, grupo A) */}
       {agendadoFuturo && pedido.agendado_para && ['pendente', 'confirmado', 'em_preparacao'].includes(pedido.estado) && (

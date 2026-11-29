@@ -16,6 +16,12 @@ const cabecalho = `
     <meta name="apple-mobile-web-app-title" content="Cozinha da Alexandra" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <script>
+      // O convite para instalar chega cedo: guarda-se para o botão «Instalar» da app (src/lib/instalar.ts)
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__mbInstalar = e;
+        window.dispatchEvent(new Event('mb-instalar'));
+      });
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
       }
