@@ -1,15 +1,19 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, ScrollView, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { RecipienteDesenhado, Tabuleiro } from '@/components/Recipientes';
+import { Azulejos, Bancada } from '@/components/Mesa';
+import { larguraRecipiente, RecipienteDesenhado, TAMANHO, Tabuleiro } from '@/components/Recipientes';
 import { Botao } from '@/components/ui';
 import {
-  dicaDoPasso,
+  gestoDoPasso,
+  iconeDoPasso,
   passoFeito,
   passosDoBalcao,
   perguntaDoPasso,
   recipienteDaOpcao,
+  regraDoPasso,
+  type Passo,
   textoRestam,
   textoRestamOpcao,
   textoSeguinte,
@@ -23,8 +27,9 @@ import { cores, espaco, raio } from '@/lib/tema';
 import type { ComponentePrato, GrupoOpcoes } from '@/lib/tipos';
 
 const PRATO = 150;
-const MADEIRA = '#F2E6D8';
 const GELEIRA = '#E3F0F7';
+/** Altura da bancada por baixo de cada fila: as panelas assentam nela e as etiquetas ficam à frente */
+const BANCADA = 74;
 
 type Props = {
   grupos: GrupoOpcoes[];
@@ -61,6 +66,11 @@ export function BalcaoPanelas(p: Props) {
   const passos = passosDoBalcao(p.grupos, p.componentes);
   const [indice, setIndice] = useState(0);
   const [verLista, setVerLista] = useState(false);
+  const [tamBalcao, setTamBalcao] = useState({ l: 0, a: 0 });
+  // Três por fila: os recipientes mais largos encolhem um pouco para caberem
+  const { width: larguraEcra } = useWindowDimensions();
+  const celula = (Math.min(larguraEcra, 560) - 2 * espaco.l + 2 * espaco.s) / 3;
+  const escalaDe = (r: Parameters<typeof larguraRecipiente>[0]) => Math.min(1, (celula - 6) / larguraRecipiente(r, true));
   const passo = passos[Math.min(indice, passos.length - 1)];
   const ultimo = indice >= passos.length - 1;
   const zonas = zonasDoPrato(p.grupos, p.escolhidas);
@@ -99,44 +109,27 @@ export function BalcaoPanelas(p: Props) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: cores.fundo }} edges={['bottom', 'left', 'right']}>
       {p.caixas}
-      {/* Passos: o feito fica verde, o actual a vermelho; toca-se para voltar atrás */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: espaco.xs, paddingHorizontal: espaco.l, paddingTop: espaco.s }}>
-        {passos.map((x, i) => {
-          const actual = i === indice;
-          const feito = !actual && feitos[i] && (i < indice || p.escolhidas.some((id) => x.grupo?.opcoes.some((o) => o.id === id)));
-          return (
-            <Pressable
-              key={x.chave}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: actual }}
-              accessibilityLabel={`Passo ${i + 1}: ${x.titulo}${feito ? ', feito' : ''}`}
-              onPress={() => setIndice(i)}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 14,
-                borderWidth: 1.5,
-                borderColor: actual ? cores.marca : feito ? cores.sucesso : cores.linha,
-                backgroundColor: actual ? cores.marca : feito ? cores.sucessoFundo : cores.fundo,
-              }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: actual ? '#fff' : feito ? cores.sucesso : cores.textoSuave }}>
-                {feito ? '✓ ' : `${i + 1} · `}
-                {x.titulo}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <BarraDePassos passos={passos} indice={indice} feitos={feitos} escolhidas={p.escolhidas} aoEscolher={setIndice} />
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: espaco.l, gap: espaco.m, paddingBottom: espaco.xl }}>
         {indice === 0 && p.topo}
-        <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 18, fontWeight: '800', color: cores.texto }}>{perguntaDoPasso(passo)}</Text>
-          <Text style={{ fontSize: 13, color: cores.textoSuave }}>{dicaDoPasso(passo)}</Text>
+        <View style={{ gap: 4 }}>
+          <Text style={{ fontSize: 19, fontWeight: '800', color: cores.texto }}>{perguntaDoPasso(passo)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+            <Text style={{ fontSize: 13.5, color: cores.texto }}>👆 {gestoDoPasso(passo)}</Text>
+            {regraDoPasso(passo) && (
+              <View style={{ backgroundColor: '#FFF1D6', borderWidth: 1, borderColor: '#F2C46D', borderRadius: 20, paddingHorizontal: 9, paddingVertical: 1 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#7A4F00' }}>{regraDoPasso(passo)}</Text>
+              </View>
+            )}
+          </View>
         </View>
 
         {passo.grupo ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: espaco.m, backgroundColor: eBebida ? GELEIRA : MADEIRA, borderRadius: raio, paddingVertical: espaco.m }}>
+          <View
+            onLayout={(e) => setTamBalcao({ l: e.nativeEvent.layout.width, a: e.nativeEvent.layout.height })}
+            style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: espaco.l, backgroundColor: eBebida ? GELEIRA : '#F4F0EA', borderRadius: raio, overflow: 'hidden', paddingTop: espaco.l, marginHorizontal: -espaco.s }}>
+            {!eBebida && <Azulejos largura={tamBalcao.l} altura={tamBalcao.a} />}
             {passo.grupo.opcoes.length === 0 && (passo.grupo.acabaram ?? []).length === 0 && (
               <Text style={{ padding: espaco.m, color: cores.textoSuave }}>Hoje não há nada nesta parte do balcão.</Text>
             )}
@@ -147,6 +140,7 @@ export function BalcaoPanelas(p: Props) {
               const cheio = !escolhida && g.maximo > 1 && noGrupo >= g.maximo;
               const resta = textoRestamOpcao(p.unidades[o.id]);
               const zona = zonaDaOpcao(g, o);
+              const recipiente = recipienteDaOpcao(g, o);
               const noTabuleiro = zona === 'lado' || zona === 'sobremesa' || zona === 'bebida';
               return (
                 <Pressable
@@ -155,12 +149,10 @@ export function BalcaoPanelas(p: Props) {
                   accessibilityState={{ checked: escolhida, disabled: cheio }}
                   accessibilityHint={escolhida ? (noTabuleiro ? 'Toca para tirar do tabuleiro' : 'Toca para devolver') : noTabuleiro ? 'Toca para pôr no tabuleiro' : 'Toca para pôr no prato'}
                   onPress={() => p.aoEscolher(g, o.id)}
-                  style={{ width: '50%', alignItems: 'center', gap: 2, opacity: cheio ? 0.45 : 1 }}>
-                  <RecipienteDesenhado tipo={recipienteDaOpcao(g, o)} opcao={o} escolhida={escolhida} />
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: cores.texto, textAlign: 'center' }} numberOfLines={2}>
-                    {o.nome.trim()}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: cores.textoSuave }}>{o.preco_extra > 0 ? `+${formatarKz(o.preco_extra)}` : 'incluído'}</Text>
+                  style={{ width: '33.333%', alignItems: 'center', gap: 4, opacity: cheio ? 0.45 : 1, paddingBottom: espaco.s }}>
+                  <Prateleira vidro={eBebida} />
+                  <RecipienteDesenhado tipo={recipiente} opcao={o} escolhida={escolhida} escala={escalaDe(recipiente)} deFrente />
+                  <Etiqueta nome={o.nome.trim()} preco={o.preco_extra > 0 ? `+${formatarKz(o.preco_extra)}` : 'incluído'} escolhida={escolhida} />
                   {resta && !escolhida && (
                     <View style={{ backgroundColor: cores.avisoFundo, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 }}>
                       <Text style={{ color: cores.aviso, fontSize: 11, fontWeight: '800' }}>{resta}</Text>
@@ -174,17 +166,18 @@ export function BalcaoPanelas(p: Props) {
                 </Pressable>
               );
             })}
-            {(passo.grupo.acabaram ?? []).map((o) => (
-              <View key={o.id} accessible accessibilityLabel={`${o.nome.trim()}: hoje não há`} style={{ width: '50%', alignItems: 'center', gap: 2 }}>
-                <RecipienteDesenhado tipo={recipienteDaOpcao(passo.grupo as GrupoOpcoes, o)} opcao={o} vazia />
-                <Text style={{ fontSize: 14, fontWeight: '700', color: cores.textoSuave, textAlign: 'center' }} numberOfLines={2}>
-                  {o.nome.trim()}
-                </Text>
-                <View style={{ backgroundColor: cores.fundoSuave, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 }}>
-                  <Text style={{ color: cores.textoSuave, fontSize: 11, fontWeight: '800' }}>Hoje não há</Text>
+            {(passo.grupo.acabaram ?? []).map((o) => {
+              const recipiente = recipienteDaOpcao(passo.grupo as GrupoOpcoes, o);
+              return (
+                <View key={o.id} accessible accessibilityLabel={`${o.nome.trim()}: hoje não há`} style={{ width: '33.333%', alignItems: 'center', gap: 4, paddingBottom: espaco.s }}>
+                  <Prateleira vidro={eBebida} />
+                  <View style={{ opacity: 0.6 }}>
+                    <RecipienteDesenhado tipo={recipiente} opcao={o} vazia escala={escalaDe(recipiente)} deFrente />
+                  </View>
+                  <Etiqueta nome={o.nome.trim()} preco="Hoje não há" apagada />
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : (
           <View style={{ gap: espaco.s }}>
@@ -267,5 +260,146 @@ export function BalcaoPanelas(p: Props) {
         {p.rodape}
       </View>
     </SafeAreaView>
+  );
+}
+
+/** Bancada de inox (ou prateleira de vidro da geleira) atrás da parte de baixo de cada recipiente */
+function Prateleira({ vidro }: { vidro: boolean }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: TAMANHO * 0.62 }}>
+      <Bancada vidro={vidro} />
+    </View>
+  );
+}
+
+/** Etiqueta de preço presa à bancada, como num balcão de cantina */
+function Etiqueta({ nome, preco, escolhida = false, apagada = false }: { nome: string; preco: string; escolhida?: boolean; apagada?: boolean }) {
+  return (
+    <View style={{ alignItems: 'center', maxWidth: '94%' }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#C9A227', marginBottom: -4, zIndex: 1, borderWidth: 1, borderColor: '#8A6D12' }} />
+      <View
+        style={{
+          backgroundColor: apagada ? '#6B6B6B' : escolhida ? cores.marca : '#1F1F1F',
+          borderRadius: 6,
+          paddingHorizontal: 8,
+          paddingTop: 4,
+          paddingBottom: 4,
+          alignItems: 'center',
+          shadowColor: '#000',
+          shadowOpacity: 0.35,
+          shadowRadius: 3,
+          shadowOffset: { width: 0, height: 2 },
+          elevation: 3,
+        }}>
+        <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#fff', textAlign: 'center' }} numberOfLines={2}>
+          {nome}
+        </Text>
+        <Text style={{ fontSize: 12, fontWeight: '700', color: apagada ? '#E0E0E0' : '#FFD56B' }}>{preco}</Text>
+      </View>
+    </View>
+  );
+}
+
+const ICONE = 42;
+
+/**
+ * Os passos em cima, bem à vista: ícone de cada passo ligado por uma linha, o actual a vermelho,
+ * os feitos a verde com ✓; «Passo 1 de 4 · a seguir: Proteína». Toca-se para voltar a um passo.
+ */
+function BarraDePassos({
+  passos,
+  indice,
+  feitos,
+  escolhidas,
+  aoEscolher,
+}: {
+  passos: Passo[];
+  indice: number;
+  feitos: boolean[];
+  escolhidas: string[];
+  aoEscolher: (i: number) => void;
+}) {
+  const largo = passos.length > 4;
+  const seguinte = passos[indice + 1];
+  const itens = passos.map((x, i) => {
+    const actual = i === indice;
+    const feito = !actual && feitos[i] && (i < indice || escolhidas.some((id) => x.grupo?.opcoes.some((o) => o.id === id)));
+    return (
+      <Pressable
+        key={x.chave}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: actual }}
+        accessibilityLabel={`Passo ${i + 1}: ${x.titulo}${feito ? ', feito' : ''}`}
+        onPress={() => aoEscolher(i)}
+        style={{ width: largo ? 78 : undefined, flex: largo ? undefined : 1, alignItems: 'center' }}>
+        <View
+          style={{
+            width: ICONE,
+            height: ICONE,
+            borderRadius: ICONE / 2,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderWidth: 3,
+            borderColor: actual ? cores.marca : feito ? cores.sucesso : '#CFC6BD',
+            backgroundColor: actual ? cores.marca : feito ? cores.sucesso : '#FFFFFF',
+            shadowColor: actual ? cores.marca : '#000',
+            shadowOpacity: actual ? 0.45 : 0.15,
+            shadowRadius: actual ? 6 : 2,
+            shadowOffset: { width: 0, height: 2 },
+            elevation: actual ? 4 : 1,
+          }}>
+          <Text style={{ fontSize: feito ? 18 : 19, color: '#fff', fontWeight: '900' }}>{feito ? '✓' : iconeDoPasso(x)}</Text>
+        </View>
+        <Text style={{ marginTop: 4, fontSize: 12.5, fontWeight: '800', color: actual ? cores.marca : feito ? cores.sucesso : '#3A3633', textAlign: 'center' }} numberOfLines={1}>
+          {x.titulo}
+        </Text>
+        <Text style={{ fontSize: 10.5, fontWeight: '600', color: cores.textoSuave }}>passo {i + 1}</Text>
+      </Pressable>
+    );
+  });
+  // Linha que liga os ícones (por trás), do centro do primeiro ao centro do último; vermelha até ao actual
+  const meio = `${50 / passos.length}%` as const;
+  const linha = (
+    <View pointerEvents="none" style={{ position: 'absolute', left: meio, right: meio, top: ICONE / 2 - 2, flexDirection: 'row' }}>
+      {passos.slice(0, -1).map((x, i) => (
+        <View key={x.chave} style={{ flex: 1, height: 4, backgroundColor: i < indice ? cores.marca : '#E2DCD6' }} />
+      ))}
+    </View>
+  );
+  return (
+    <View
+      style={{
+        marginHorizontal: espaco.m,
+        marginTop: espaco.s,
+        paddingVertical: espaco.s + 2,
+        paddingHorizontal: espaco.s,
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        shadowColor: '#000',
+        shadowOpacity: 0.14,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 4,
+        gap: 6,
+      }}>
+      {largo ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={{ flexDirection: 'row' }}>
+            <View pointerEvents="none" style={{ position: 'absolute', left: 39, right: 39, top: ICONE / 2 - 2, height: 4, borderRadius: 2, backgroundColor: '#E2DCD6' }} />
+            <View pointerEvents="none" style={{ position: 'absolute', left: 39, width: 78 * indice, top: ICONE / 2 - 2, height: 4, borderRadius: 2, backgroundColor: cores.marca }} />
+            {itens}
+          </View>
+        </ScrollView>
+      ) : (
+        <View style={{ flexDirection: 'row' }}>
+          {linha}
+          {itens}
+        </View>
+      )}
+      <Text style={{ textAlign: 'center', fontSize: 12.5, color: cores.textoSuave }}>
+        Passo <Text style={{ color: cores.marca, fontWeight: '800' }}>{indice + 1} de {passos.length}</Text>
+        {seguinte ? ` · a seguir: ${seguinte.titulo}` : ' · último passo'}
+      </Text>
+    </View>
   );
 }

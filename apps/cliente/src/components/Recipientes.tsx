@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Animated, Image, Pressable, Text, View } from 'react-native';
 
-import { BrilhoBebida, FundoTabuleiro, PratoPorcelana, Talheres, VolumeDaComida, pocoDoPrato } from '@/components/Mesa';
+import { BrilhoBebida, ConchaPanela, CorpoPanela, FundoTabuleiro, PratoPorcelana, Talheres, VolumeDaComida, pocoDoPrato } from '@/components/Mesa';
 
 import type { Recipiente, TipoGrupo } from '@/lib/balcaoPanelas';
 import { emojiOpcao } from '@/lib/opcoes';
@@ -59,6 +59,52 @@ export function Bebida({ tipo, opcao, escolhida, vazia, escala = 1 }: { tipo: 'c
   );
 }
 
+/** Panela (inox ou barro) vista de frente, com a comida à vista na boca e a concha lá dentro */
+function PanelaDeFrente({ opcao, barro, escolhida, vazia, escala }: { opcao: Desenho; barro: boolean; escolhida: boolean; vazia: boolean; escala: number }) {
+  const l = TAMANHO * 1.08 * escala;
+  const a = TAMANHO * escala;
+  const boca = a * 0.27;
+  // A comida: fotografia redonda achatada na boca da panela (elipse)
+  const d = 2 * (l * 0.44 - 6);
+  const achatar = (boca * 0.8) / d;
+  return (
+    <View style={{ width: l, height: a }}>
+      <CorpoPanela l={l} a={a} barro={barro} concha={false} />
+      {!vazia &&
+        (opcao.foto_url ? (
+          <Image
+            source={{ uri: opcao.foto_url }}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+            style={{ position: 'absolute', left: l / 2 - d / 2, top: boca - d / 2, width: d, height: d, borderRadius: d / 2, transform: [{ scaleY: achatar }] }}
+          />
+        ) : (
+          <Text style={{ position: 'absolute', left: 0, right: 0, top: boca - 22 * escala, textAlign: 'center', fontSize: 26 * escala }}>{emojiOpcao(opcao.nome)}</Text>
+        ))}
+      {!vazia && <ConchaPanela l={l} a={a} />}
+      {escolhida && (
+        <View
+          style={{
+            position: 'absolute', right: 2, top: boca - 2, width: 26 * escala, height: 26 * escala, borderRadius: 13 * escala,
+            backgroundColor: cores.sucesso, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center',
+          }}>
+          <Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 * escala }}>✓</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Largura de cada recipiente no balcão (para caberem três por fila, encolhendo os mais largos) */
+export function larguraRecipiente(tipo: Recipiente, deFrente = false): number {
+  if (deFrente && (tipo === 'panela' || tipo === 'barro')) return TAMANHO * 1.08;
+  if (tipo === 'copo') return 70;
+  if (tipo === 'lata') return 62;
+  if (tipo === 'cartucho' || tipo === 'taca') return 88;
+  if (tipo === 'molheira') return 98;
+  return FORMAS[tipo].l;
+}
+
 /** Forma de cada recipiente visto de cima: largura, altura, cantos e cores */
 type Forma = { l: number; a: number; raio: number; fundo: string; aro: string; aroEstilo?: 'solid' | 'dashed'; asas?: string; dentro: [number, number, number] };
 const FORMAS: Record<Exclude<Recipiente, 'copo' | 'lata' | 'cartucho' | 'taca' | 'molheira'>, Forma> = {
@@ -76,7 +122,25 @@ const FORMAS: Record<Exclude<Recipiente, 'copo' | 'lata' | 'cartucho' | 'taca' |
  * Recipiente do balcão com a comida lá dentro (ou vazio, quando hoje não há). escala = 1 no balcão;
  * mais pequeno no tabuleiro.
  */
-export function RecipienteDesenhado({ tipo, opcao, escolhida = false, vazia = false, escala = 1 }: { tipo: Recipiente; opcao: Desenho; escolhida?: boolean; vazia?: boolean; escala?: number }) {
+export function RecipienteDesenhado({
+  tipo,
+  opcao,
+  escolhida = false,
+  vazia = false,
+  escala = 1,
+  deFrente = false,
+}: {
+  tipo: Recipiente;
+  opcao: Desenho;
+  escolhida?: boolean;
+  vazia?: boolean;
+  escala?: number;
+  /** No balcão: panelas vistas de frente, em cima da bancada (no tabuleiro continuam vistas de cima) */
+  deFrente?: boolean;
+}) {
+  if (deFrente && (tipo === 'panela' || tipo === 'barro')) {
+    return <PanelaDeFrente opcao={opcao} barro={tipo === 'barro'} escolhida={escolhida} vazia={vazia} escala={escala} />;
+  }
   const aro = (cor: string) => (escolhida ? cores.marca : cor);
   const largAro = (escolhida ? 5 : 4) * Math.max(escala, 0.4);
   const vazio = (l: number, a: number, r: number) => (

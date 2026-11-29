@@ -156,19 +156,47 @@ function regraDoGrupo(g: GrupoOpcoes): string {
   return `De ${g.minimo} a ${g.maximo}.`;
 }
 
-/** Dica por baixo da pergunta: o gesto certo para o recipiente e a regra (Bandura: um passo de cada vez) */
+/** O gesto certo para o recipiente do passo (Bandura: um passo de cada vez) */
+export function gestoDoPasso(passo: Passo): string {
+  if (!passo.grupo) return 'Toca para tirar o que não queres. O que tiras não pagas.';
+  return passo.tipo === 'bebida' || passo.tipo === 'lado'
+    ? 'Toca para pôr no tabuleiro, ao lado do prato.'
+    : passo.tipo === 'sobremesa'
+      ? 'Toca para pôr no prato da sobremesa.'
+      : passo.tipo === 'acompanhamento'
+        ? 'Toca na tigela para servir.'
+        : 'Toca para servir no prato.';
+}
+
+/** Quantas se podem escolher no passo (vai num selo ao lado do gesto); null nos ingredientes */
+export function regraDoPasso(passo: Passo): string | null {
+  return passo.grupo ? regraDoGrupo(passo.grupo) : null;
+}
+
+/** Dica por baixo da pergunta: o gesto e a regra */
 export function dicaDoPasso(passo: Passo): string {
-  const g = passo.grupo;
-  if (!g) return 'Toca para tirar o que não queres. O que tiras não pagas.';
-  const gesto =
-    passo.tipo === 'bebida' || passo.tipo === 'lado'
-      ? 'Toca para pôr no tabuleiro, ao lado do prato.'
-      : passo.tipo === 'sobremesa'
-        ? 'Toca para pôr no prato da sobremesa.'
-        : passo.tipo === 'acompanhamento'
-          ? 'Toca na tigela para servir.'
-          : 'Toca para servir no prato.';
-  return `${gesto} ${regraDoGrupo(g)}`;
+  const regra = regraDoPasso(passo);
+  return regra ? `${gestoDoPasso(passo)} ${regra}` : gestoDoPasso(passo);
+}
+
+/** Ícone de cada passo na barra de cima */
+export function iconeDoPasso(passo: Passo): string {
+  switch (passo.tipo) {
+    case 'base':
+      return '🍚';
+    case 'proteina':
+      return '🍗';
+    case 'acompanhamento':
+      return '🥗';
+    case 'lado':
+      return '🥣';
+    case 'sobremesa':
+      return '🍮';
+    case 'bebida':
+      return '🥤';
+    default:
+      return '🧂';
+  }
 }
 
 /** Selo de cada opção: «Restam 4» só quando são poucos e é verdade (Cialdini: escassez real, nunca inventada) */

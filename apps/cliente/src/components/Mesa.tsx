@@ -230,3 +230,118 @@ export function BrilhoBebida({ largura, altura, tipo }: { largura: number; altur
     </View>
   );
 }
+
+// ---------------------------------------------------------------- Balcão da cozinha
+// Parede de azulejos com uma bancada de inox por baixo de cada fila de panelas, e as panelas vistas
+// de frente (corpo de inox ou de barro, pegas, concha), com a comida à vista na boca da panela.
+
+/** Parede de azulejos (fica por trás de todo o balcão) */
+export function Azulejos({ largura, altura, lado = 36 }: { largura: number; altura: number; lado?: number }) {
+  const id = useChave('az');
+  if (largura <= 0 || altura <= 0) return null;
+  let d = '';
+  for (let x = lado; x < largura; x += lado) d += `M ${x} 0 V ${altura} `;
+  for (let y = lado; y < altura; y += lado) d += `M 0 ${y} H ${largura} `;
+  return (
+    <Svg width={largura} height={altura} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#F7F4EF" />
+          <Stop offset="1" stopColor="#ECE6DD" />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={largura} height={altura} fill={`url(#${id})`} />
+      <Path d={d} stroke="#D6CEC3" strokeWidth={1.2} />
+      <Path d={d} stroke="#FFFFFF" strokeWidth={0.6} opacity={0.7} transform="translate(1 1)" />
+    </Svg>
+  );
+}
+
+/** Bancada de inox escovado (ou prateleira de vidro na geleira) por baixo de uma fila */
+export function Bancada({ vidro = false }: { vidro?: boolean }) {
+  const id = useChave('banc');
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          {(vidro
+            ? ([[0, '#FFFFFF', 0.9], [0.12, '#D5E9F3', 0.8], [1, '#BFDCEB', 0.6]] as const)
+            : ([[0, '#F4F6F8', 1], [0.08, '#C9CED4', 1], [0.35, '#E9ECEF', 1], [0.7, '#B9BFC6', 1], [1, '#9AA1A9', 1]] as const)
+          ).map(([o, c, op]) => (
+            <Stop key={o} offset={o} stopColor={c} stopOpacity={op} />
+          ))}
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={100} height={100} fill={`url(#${id})`} />
+      <Rect x={0} y={0} width={100} height={1.5} fill="#FFFFFF" opacity={0.9} />
+    </Svg>
+  );
+}
+
+/** Corpo da panela visto de frente: inox (ou barro), pegas e concha; a comida vai por cima, na boca */
+export function CorpoPanela({ l, a, barro = false, concha = true }: { l: number; a: number; barro?: boolean; concha?: boolean }) {
+  const id = useChave('pan');
+  const boca = a * 0.27; // altura da boca (elipse) em cima
+  const rx = l * 0.44;
+  const cx = l / 2;
+  const cy = boca;
+  const corpo = barro
+    ? ['#5E2A12', '#9B5530', '#C27A4E', '#8A4626', '#4E220E']
+    : ['#7B828A', '#E9EDF1', '#BFC5CC', '#F7F9FA', '#8D949C'];
+  return (
+    <Svg width={l} height={a} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+      <Defs>
+        <LinearGradient id={`${id}c`} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={corpo[0]} />
+          <Stop offset="0.22" stopColor={corpo[1]} />
+          <Stop offset="0.45" stopColor={corpo[2]} />
+          <Stop offset="0.62" stopColor={corpo[3]} />
+          <Stop offset="1" stopColor={corpo[4]} />
+        </LinearGradient>
+        <LinearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={barro ? '#C98A5E' : '#F1F3F5'} />
+          <Stop offset="1" stopColor={barro ? '#7A3A1A' : '#9AA1A9'} />
+        </LinearGradient>
+        <RadialGradient id={`${id}s`} cx="0.5" cy="0.5" r="0.5">
+          <Stop offset="0" stopColor="#000" stopOpacity={0.35} />
+          <Stop offset="1" stopColor="#000" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      {/* sombra na bancada */}
+      <Ellipse cx={cx} cy={a - 3} rx={rx * 0.95} ry={5} fill={`url(#${id}s)`} />
+      {/* pegas */}
+      <Rect x={l * 0.02} y={cy + boca * 0.45} width={l * 0.13} height={boca * 0.5} rx={4} fill="#262626" />
+      <Rect x={l * 0.85} y={cy + boca * 0.45} width={l * 0.13} height={boca * 0.5} rx={4} fill="#262626" />
+      {/* corpo */}
+      <Path
+        d={`M ${cx - rx} ${cy} L ${cx - rx * 0.96} ${a - 12} Q ${cx - rx * 0.94} ${a - 4} ${cx - rx * 0.8} ${a - 4} L ${cx + rx * 0.8} ${a - 4} Q ${cx + rx * 0.94} ${a - 4} ${cx + rx * 0.96} ${a - 12} L ${cx + rx} ${cy} Z`}
+        fill={`url(#${id}c)`}
+      />
+      {/* reflexo vertical */}
+      <Rect x={cx - rx * 0.55} y={cy + 6} width={rx * 0.12} height={a - cy - 18} rx={3} fill="#FFFFFF" opacity={barro ? 0.12 : 0.35} />
+      {/* aro da boca */}
+      <Ellipse cx={cx} cy={cy} rx={rx + 2} ry={boca * 0.55} fill={`url(#${id}b)`} />
+      <Ellipse cx={cx} cy={cy} rx={rx - 3} ry={boca * 0.42} fill={barro ? '#3A1A0A' : '#5F666E'} />
+      {concha && <Concha cx={cx} cy={cy} rx={rx} boca={boca} />}
+    </Svg>
+  );
+}
+
+function Concha({ cx, cy, rx, boca }: { cx: number; cy: number; rx: number; boca: number }) {
+  return (
+    <G>
+      <Path d={`M ${cx + rx * 0.4} ${cy + 1} L ${cx + rx * 0.95} ${cy - boca * 1.7}`} stroke="#8D949C" strokeWidth={5} strokeLinecap="round" />
+      <Path d={`M ${cx + rx * 0.4} ${cy + 1} L ${cx + rx * 0.95} ${cy - boca * 1.7}`} stroke="#EEF1F3" strokeWidth={2} strokeLinecap="round" />
+    </G>
+  );
+}
+
+/** Só a concha, por cima da comida (a comida é uma fotografia desenhada entre o corpo e a concha) */
+export function ConchaPanela({ l, a }: { l: number; a: number }) {
+  const boca = a * 0.27;
+  return (
+    <Svg width={l} height={a} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+      <Concha cx={l / 2} cy={boca} rx={l * 0.44} boca={boca} />
+    </Svg>
+  );
+}
