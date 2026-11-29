@@ -28,7 +28,7 @@ const mockUnidades: { valor: Record<string, number> } = { valor: {} };
 jest.mock('@/lib/sessao', () => ({
   useSessao: () => ({
     carregado: true,
-    ligada: () => true,
+    ligada: (c: string) => c !== 'servir_em_lista',
     sessao: {},
     perfil: { cliente_id: 'c', codigo: 'MB-4812' },
     parametros: { desconto_indicado: 1000, desconto_subtotal_minimo: 5000 },

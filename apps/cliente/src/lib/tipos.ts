@@ -49,6 +49,8 @@ export type Parametros = {
 
 export type ChaveFuncionalidade =
   | 'condominios'
+  /** Ligado: «Servir o prato» volta à lista antiga (desligado: o balcão de panelas para todos) */
+  | 'servir_em_lista'
   | 'campanhas'
   | 'teste_fotos_inicio'
   | 'teste_balcao_panelas'

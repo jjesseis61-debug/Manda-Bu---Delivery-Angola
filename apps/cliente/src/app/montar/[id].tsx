@@ -132,10 +132,10 @@ export default function MontarPrato() {
 
   // As opções que acabaram no stock saem da escolha (lista e balcão): o servidor recusaria o pedido
   const grupos = gruposComStock(gruposLidos, unidades);
-  // Balcão de panelas para todos (clientes e visitantes): o teste com grupo de controlo terminou e a
-  // lista fica desligada por agora. A lista só aparece ao rever os pratos de «Pedir de novo», e um
-  // prato sem nada para escolher continua com a página simples.
-  const balcao = rever !== '1' && (grupos.length > 0 || componentes.length > 0);
+  // Balcão de panelas para todos (clientes e visitantes): o teste com grupo de controlo terminou. A lista
+  // antiga continua cá: volta para todos com o interruptor «servir_em_lista». Aparece também ao rever os
+  // pratos de «Pedir de novo»; um prato sem nada para escolher continua com a página simples.
+  const balcao = !ligada('servir_em_lista') && rever !== '1' && (grupos.length > 0 || componentes.length > 0);
   const opcoes = opcoesEscolhidas(grupos, escolhidas);
   const fotoDaOpcao = (id: string) => grupos.flatMap((g) => g.opcoes).find((x) => x.id === id)?.foto_url ?? null;
   const semEstes = componentes.filter((c) => tirados.includes(c.produto_id));

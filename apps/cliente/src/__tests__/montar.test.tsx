@@ -8,12 +8,12 @@ const mockAdicionar = jest.fn();
 const mockBaseEsgotada = { valor: false };
 const mockComponentes: { valor: unknown[] } = { valor: [] };
 const mockDoses: { valor: unknown[] } = { valor: [] };
-const mockSessao = { visitante: false };
+const mockSessao = { visitante: false, lista: false };
 const mockUnidades: { valor: Record<string, number> } = { valor: {} };
 jest.mock('@/lib/sessao', () => ({
   useSessao: () => ({
     carregado: true,
-    ligada: (c: string) => !mockSessao.visitante || c === 'nenhum',
+    ligada: (c: string) => (c === 'servir_em_lista' ? mockSessao.lista : !mockSessao.visitante || c === 'nenhum'),
     sessao: mockSessao.visitante ? null : {},
     perfil: mockSessao.visitante ? null : { cliente_id: 'c', codigo: 'MB-4812' },
     parametros: mockSessao.visitante ? null : { desconto_indicado: 1000, desconto_subtotal_minimo: 5000 },
@@ -138,6 +138,18 @@ test('acabaram as doses de hoje: o prato aparece esgotado', async () => {
     expect(mockAdicionar).not.toHaveBeenCalled();
   } finally {
     mockDoses.valor = [];
+  }
+});
+
+test('interruptor «servir_em_lista» ligado: volta a lista antiga', async () => {
+  mockSessao.lista = true;
+  try {
+    const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
+    await act(async () => undefined);
+    expect(ecra.getByText('Falta escolher: Base.')).toBeTruthy();
+    expect(ecra.queryByText('Falta: base')).toBeNull();
+  } finally {
+    mockSessao.lista = false;
   }
 });
 
