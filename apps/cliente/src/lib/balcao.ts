@@ -32,6 +32,33 @@ export async function posicaoActual(): Promise<{ lat: number; lng: number } | nu
 }
 
 /**
+ * Posição actual SÓ se o telemóvel já deu autorização (ao abrir a app não se pergunta nada: pedir sem
+ * explicar leva a recusar, e depois o telemóvel deixa de perguntar). null sem autorização ou se falhar.
+ */
+export async function posicaoSemPerguntar(): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const conhecida = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 });
+    const pos = conhecida ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+    return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ao abrir com a posição do telemóvel: que cozinha pôr? Com o carrinho vazio, a mais perto (se não for
+ * já a escolhida); com pratos no carrinho, nenhuma (não se deita fora o carrinho: aparece o aviso
+ * «há um balcão mais perto» para o cliente decidir).
+ */
+export function cozinhaAoAbrir(lista: CozinhaParaPedir[], actualId: string | null, carrinhoVazio: boolean): CozinhaParaPedir | null {
+  const perto = lista[0];
+  if (!carrinhoVazio || !perto || perto.distancia_km == null || perto.cozinha_id === actualId) return null;
+  return perto;
+}
+
+/**
  * O balcão escolhido está bem mais longe do que o mais perto da lista (ordenada pela morada ou pelo GPS)?
  * Devolve os dois para o aviso; null se está bem escolhido ou se faltam distâncias.
  */

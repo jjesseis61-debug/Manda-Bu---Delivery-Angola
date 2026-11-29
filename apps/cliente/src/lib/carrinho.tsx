@@ -52,6 +52,8 @@ type Carrinho = {
   repor: (novas: LinhaCarrinho[], coz: CozinhaCarrinho | null) => void;
   /** Cozinha dos pratos a escolher: a do grupo, se houver; senão a escolhida */
   cozinhaActual: CozinhaCarrinho | null;
+  /** O carrinho guardado no telemóvel já foi reposto (antes disso, «vazio» ainda não é de confiança) */
+  restaurado: boolean;
   /** "Pedir de novo": pratos montados a rever no ecrã de montar, à vez */
   repeticao: Repeticao | null;
   definirRepeticao: (r: Repeticao | null) => void;
@@ -90,6 +92,7 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
   const [cozinha, setCozinha] = useState<CozinhaCarrinho | null>(null);
   const [repeticao, setRepeticao] = useState<Repeticao | null>(null);
   const lido = useRef(false);
+  const [restaurado, setRestaurado] = useState(false);
   // O que está guardado (sem a data): repor não renova o prazo de 24 h, só uma mudança renova
   const guardado = useRef<string | null>(null);
 
@@ -107,6 +110,7 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined)
       .finally(() => {
         lido.current = true;
+        setRestaurado(true);
       });
   }, []);
 
@@ -164,6 +168,7 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
         setCozinha(c);
       },
       cozinhaActual: grupo ? { id: grupo.cozinhaId, nome: grupo.cozinhaNome } : cozinha,
+      restaurado,
       repor: (novas, coz) => {
         setGrupo(null);
         setCozinha(coz);
@@ -177,7 +182,7 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
         return resto[0] ?? null;
       },
     }),
-    [linhas, grupo, cozinha, repeticao],
+    [linhas, grupo, cozinha, repeticao, restaurado],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

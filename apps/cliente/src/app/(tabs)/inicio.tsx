@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { CartaoConvida } from '@/components/CartaoConvida';
@@ -31,7 +31,16 @@ import {
   visitaExperiencia,
   type MaisPedidoZona,
 } from '@/lib/api';
-import { balcaoLonge, cardapioMaisTarde, cozinhasPertoDe, posicaoActual, textoQuandoVolta, type PratoMaisTarde } from '@/lib/balcao';
+import {
+  balcaoLonge,
+  cardapioMaisTarde,
+  cozinhaAoAbrir,
+  cozinhasPertoDe,
+  posicaoActual,
+  posicaoSemPerguntar,
+  textoQuandoVolta,
+  type PratoMaisTarde,
+} from '@/lib/balcao';
 import { useCarrinho } from '@/lib/carrinho';
 import { moradaComPinoLonge, textoFicaA } from '@/lib/pinZona';
 import {
@@ -133,6 +142,24 @@ export default function Inicio() {
   const carrinhoRef = useRef(carrinho);
   carrinhoRef.current = carrinho;
   const emGrupo = carrinho.grupo !== null;
+  // Ao abrir: a cozinha mais perto de onde o cliente está (só com a localização já autorizada; uma vez)
+  const localizouAoAbrir = useRef(false);
+  const multiCozinha = ligada('multi_cozinha');
+  useEffect(() => {
+    if (visitante || !multiCozinha || emGrupo || !carrinho.restaurado || localizouAoAbrir.current) return;
+    localizouAoAbrir.current = true;
+    void (async () => {
+      const pos = await posicaoSemPerguntar();
+      if (!pos) return;
+      const lista = await cozinhasPertoDe(pos.lat, pos.lng).catch(() => [] as CozinhaParaPedir[]);
+      if (lista.length === 0) return;
+      const c = carrinhoRef.current;
+      const nova = cozinhaAoAbrir(lista, c.cozinhaActual?.id ?? null, c.quantidade === 0);
+      if (nova) c.definirCozinha({ id: nova.cozinha_id, nome: nova.nome });
+      // Com pratos no carrinho de outra cozinha não se troca: o aviso «há um balcão mais perto» pergunta
+      setGps(pos);
+    })();
+  }, [visitante, multiCozinha, emGrupo, carrinho.restaurado]);
   const [erro, setErro] = useState<string | null>(null);
   const [aActualizar, setAActualizar] = useState(false);
 
@@ -601,6 +628,20 @@ export default function Inicio() {
           </Aviso>
         )}
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        {/* De onde vem a comida: a cozinha mais perto de onde o cliente está (ou o convite para a ver) */}
+        {podeEscolherBalcao && gps && balcaoActual === cozinhas[0]?.cozinha_id && cozinhas[0]?.distancia_km != null && (
+          <Text style={{ color: cores.sucesso, fontWeight: '700' }}>
+            {`📍 Perto de ti: ${cozinhas[0].nome} · ${textoDistancia(cozinhas[0].distancia_km)}`}
+          </Text>
+        )}
+        {podeEscolherBalcao && !gps && !visitante && (
+          <Pressable accessibilityRole="button" onPress={() => void pertoDeMim()} disabled={aLocalizar} hitSlop={6}>
+            <Text style={{ color: cores.marca, fontWeight: '700' }}>
+              {aLocalizar ? '📍 A procurar a cozinha mais perto…' : '📍 Ver a cozinha mais perto de mim'}
+            </Text>
+            {erroGps && !aEscolherBalcao && <Text style={{ color: cores.textoSuave, fontSize: 12 }}>{erroGps}</Text>}
+          </Pressable>
+        )}
         {mostrarLonge && longe && (
           <Cartao estilo={{ gap: espaco.s }}>
             <Text style={{ fontWeight: '700', color: cores.texto }}>
