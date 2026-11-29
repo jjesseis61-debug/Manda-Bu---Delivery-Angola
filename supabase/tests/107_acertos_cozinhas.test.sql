@@ -1,6 +1,9 @@
 -- Acerto semanal com as cozinhas: a cozinha fica com o dinheiro, a plataforma fica com a taxa de
 -- entrega e a comissão, e paga à cozinha o Convida (na parte dela), os pacotes e a parte da empresa.
 begin;
+-- As semanas e os meses contam-se em Luanda, como no servidor (current_date em UTC falhava de domingo
+-- 23:00 a 24:00 UTC, quando em Luanda já é segunda)
+set local timezone to 'Africa/Luanda';
 \ir _helpers.psql
 select plan(24);
 

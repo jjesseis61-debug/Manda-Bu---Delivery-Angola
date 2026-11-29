@@ -2,6 +2,9 @@
 -- foto do comprovativo nos pagamentos, número da fatura de cada venda, compensações das reclamações
 -- (a cargo de quem e no acerto) e contas a receber das empresas.
 begin;
+-- As semanas e os meses contam-se em Luanda, como no servidor (current_date em UTC falhava de domingo
+-- 23:00 a 24:00 UTC, quando em Luanda já é segunda)
+set local timezone to 'Africa/Luanda';
 \ir _helpers.psql
 select plan(31);
 
