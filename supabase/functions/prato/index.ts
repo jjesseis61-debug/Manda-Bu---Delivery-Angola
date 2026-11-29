@@ -62,7 +62,20 @@ Deno.serve(async (req) => {
         };
       }
     }
-    return json({ nome: prato.nome, preco: Number(prato.preco), foto_url: prato.foto_url ?? null, marca: MARCA, convite });
+    // Legenda do prato (o que é e como é feito): vai no cartão antes do preço. Sem a função na base
+    // (SQL ainda por aplicar) ou com erro, o cartão fica como antes.
+    const { data: legenda } = await servico.rpc('legenda_partilha', { p_cardapio: id }).then(
+      (r) => r,
+      () => ({ data: null }),
+    );
+    return json({
+      nome: prato.nome,
+      preco: Number(prato.preco),
+      foto_url: prato.foto_url ?? null,
+      marca: MARCA,
+      convite,
+      legenda: typeof legenda === 'string' && legenda ? legenda : null,
+    });
   } catch {
     return json(null, 500);
   }

@@ -1,6 +1,6 @@
 import { Linking, Share } from 'react-native';
 
-import { registarPartilha } from './api';
+import { legendaPartilha, registarPartilha } from './api';
 import { linkPartilhaPrato } from './convite';
 import { EMPRESA } from './empresa';
 import { mensagemPartilhaPrato } from './formatar';
@@ -28,7 +28,12 @@ export function convitePartilhaDe(
  * diz o desconto do amigo e a partilha conta para o painel do embaixador.
  */
 export async function partilharPrato(nome: string, cardapioId: string, convite?: ConvitePartilha | null): Promise<void> {
-  const mensagem = mensagemPartilhaPrato(nome, EMPRESA.nome, linkPartilhaPrato(cardapioId, convite?.codigo), convite);
+  // O que é o prato (legenda da cozinha); se demorar ou falhar, partilha-se sem ela
+  const legenda = await Promise.race([
+    legendaPartilha(cardapioId).catch(() => null),
+    new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+  ]);
+  const mensagem = mensagemPartilhaPrato(nome, EMPRESA.nome, linkPartilhaPrato(cardapioId, convite?.codigo), convite, legenda);
   if (convite) void registarPartilha().catch(() => undefined);
   const whatsapp = `whatsapp://send?text=${encodeURIComponent(mensagem)}`;
   if (await Linking.canOpenURL(whatsapp).catch(() => false)) {

@@ -339,3 +339,18 @@ describe('Convida e Ganha sem ganhos', () => {
     ).toBe('O primeiro chega quando Alexandra fizer o próximo pedido.');
   });
 });
+
+describe('mensagem de partilha com a legenda do prato', () => {
+  test('com código: o nome, o que é o prato e o desconto', () => {
+    const m = mensagemPartilhaPrato('Choco frito', 'Cozinha da Alexandra', 'https://x/p/1', { codigo: 'MB4812', desconto: 1000, minimo: 5000 }, 'Choco panado em farinha de trigo, com molho de salsa.');
+    expect(m).toBe(
+      '🍲 Experimenta o *Choco frito* da Cozinha da Alexandra! Choco panado em farinha de trigo, com molho de salsa. ' +
+        'Com o meu código *MB4812* ganhas *1.000 Kz de desconto* no teu 1.º pedido (pedidos a partir de 5.000 Kz) 👇\nhttps://x/p/1',
+    );
+  });
+  test('sem código: a legenda numa linha própria', () => {
+    expect(mensagemPartilhaPrato('Bitoque', 'Cozinha da Alexandra', 'https://x', null, 'Bife com ovo e batata frita')).toBe(
+      '🍲 Bitoque · Cozinha da Alexandra\nBife com ovo e batata frita.\nInstala a app e faz o teu pedido 👇\nhttps://x',
+    );
+  });
+});

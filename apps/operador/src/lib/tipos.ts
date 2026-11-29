@@ -659,6 +659,8 @@ export type PratoCardapio = {
   cozinha_id: string;
   nome: string;
   descricao: string | null;
+  /** Legenda de partilha (o que é e como é feito, até 110 letras); null = 1.ª frase da descrição */
+  legenda?: string | null;
   categoria: string | null;
   preco: number;
   disponivel: boolean;

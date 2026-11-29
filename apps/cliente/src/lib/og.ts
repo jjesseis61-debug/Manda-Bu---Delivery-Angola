@@ -9,6 +9,8 @@ export type PratoPartilhado = {
   marca: string;
   /** Presente quando o link traz um código de convite válido e o Convida está ligado */
   convite: { codigo: string; desconto: number; minimo: number } | null;
+  /** O que é o prato e como é feito (legenda da cozinha ou 1.ª frase da descrição); null sem nenhuma */
+  legenda?: string | null;
 };
 
 /** Escapa texto para ir dentro de atributos/HTML sem partir a página */
@@ -33,10 +35,20 @@ export function idDoCaminho(caminho: string): string | null {
   return m ? m[1].toLowerCase() : null;
 }
 
-/** Título e descrição do cartão: o benefício do amigo primeiro, quando há código */
+/**
+ * Título e descrição do cartão. Com legenda, primeiro o que é o prato (quem recebe quer saber o que
+ * vai comer), depois o preço e o desconto do amigo; o mínimo do desconto fica na página do prato.
+ * Sem legenda, como antes: o preço e o benefício do amigo.
+ */
 export function textosCartao(p: PratoPartilhado): { titulo: string; descricao: string } {
   const titulo = `${p.nome.trim()} · ${p.marca}`;
-  if (p.convite && p.convite.desconto > 0) {
+  const legenda = p.legenda?.trim().replace(/[.;:,\s]+$/, '');
+  const temConvite = !!p.convite && p.convite.desconto > 0;
+  if (legenda) {
+    const desconto = temConvite && p.convite ? ` · −${kz(p.convite.desconto)} no 1.º pedido com o código ${p.convite.codigo}` : '';
+    return { titulo, descricao: `${legenda} · ${kz(p.preco)}${desconto} 🍲` };
+  }
+  if (temConvite && p.convite) {
     const cond = p.convite.minimo > 0 ? ` (pedidos a partir de ${kz(p.convite.minimo)})` : '';
     return {
       titulo,

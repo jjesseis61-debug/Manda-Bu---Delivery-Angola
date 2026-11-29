@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Image, Switch, Text, View } from 'react-native';
 
 import { formatarKz, textoJanela } from '@/lib/formatar';
+import { legendaDoPrato } from '@/lib/legenda';
 import { cores, espaco } from '@/lib/tema';
 import type { DosesPrato, PratoCardapio } from '@/lib/tipos';
 
@@ -77,6 +78,9 @@ export function CartaoPrato({
         <Text>{formatarKz(p.preco)}</Text>
       </View>
 
+      {!legendaDoPrato(p.legenda, p.descricao) && p.visivel_online !== false && (
+        <Text style={{ color: cores.aviso, fontSize: 12, fontWeight: '600' }}>✍️ Sem legenda para partilhar: toca em Editar e escreve como é feito</Text>
+      )}
       {textoJanela(p.disponivel_de, p.disponivel_ate) && (
         <Text style={{ color: cores.textoSuave, fontSize: 12 }}>⏱ {textoJanela(p.disponivel_de, p.disponivel_ate)}</Text>
       )}

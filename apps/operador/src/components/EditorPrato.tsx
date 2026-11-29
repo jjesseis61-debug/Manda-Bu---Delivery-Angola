@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 
 import { definirFotoPrato, guardarPrato } from '@/lib/api';
-import { mensagemErro } from '@/lib/formatar';
+import { formatarKz, mensagemErro } from '@/lib/formatar';
+import { descricaoDoCartao, LEGENDA_MAX, legendaDoPrato } from '@/lib/legenda';
 import { enviarFotoPublica } from '@/lib/fotos';
 import { cores, espaco } from '@/lib/tema';
 import type { PratoCardapio } from '@/lib/tipos';
@@ -39,7 +40,7 @@ function paraEditado(p: PratoCardapio): PratoEditado {
 }
 
 function pratoNovo(cozinhaId: string): PratoEditado {
-  return { cozinha_id: cozinhaId, nome: '', descricao: null, categoria: null, preco: '', disponivel: true, do_dia: false, visivel_online: true, ordem: '0', doses: '', minimo_montavel: '', disponivel_de: null, disponivel_ate: null };
+  return { cozinha_id: cozinhaId, nome: '', descricao: null, legenda: null, categoria: null, preco: '', disponivel: true, do_dia: false, visivel_online: true, ordem: '0', doses: '', minimo_montavel: '', disponivel_de: null, disponivel_ate: null };
 }
 
 /**
@@ -103,6 +104,7 @@ export function EditorPrato({
       <Subtitulo>{novo ? 'Novo prato' : 'Editar prato'}</Subtitulo>
       <Campo rotulo="Nome do prato" value={prato.nome} onChangeText={(t) => setPrato({ ...prato, nome: t })} />
       <Campo rotulo="Descrição" value={prato.descricao ?? ''} onChangeText={(t) => setPrato({ ...prato, descricao: t || null })} />
+      <LegendaPartilha prato={prato} aoMudar={(legenda) => setPrato({ ...prato, legenda })} />
       <Text style={{ color: cores.textoSuave }}>Categoria: divide o cardápio em secções na app do cliente (ex.: Pratos, Bebidas).</Text>
       {categorias.length > 0 && (
         <Escolha
@@ -168,6 +170,42 @@ export function EditorPrato({
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
       <Botao titulo="Guardar prato" aCarregar={ocupado} desactivado={!prato.nome.trim() || !precoValido} aoCarregar={guardar} />
       <Botao titulo="Cancelar" variante="texto" aoCarregar={aoFechar} />
+    </View>
+  );
+}
+
+/**
+ * Legenda para partilhar: uma frase que diz o que é o prato e como é feito. Vai no cartão do
+ * WhatsApp e na mensagem de quem partilha, antes do preço (quem recebe quer saber o que vai comer).
+ */
+function LegendaPartilha({ prato, aoMudar }: { prato: PratoEditado; aoMudar: (legenda: string | null) => void }) {
+  const escrita = prato.legenda ?? '';
+  const usada = legendaDoPrato(prato.legenda, prato.descricao);
+  const preco = /^\d+$/.test(prato.preco) ? formatarKz(Number(prato.preco)) : '— Kz';
+  return (
+    <View style={{ gap: 4 }}>
+      <Campo
+        rotulo={`Legenda para partilhar no WhatsApp (${escrita.length}/${LEGENDA_MAX})`}
+        value={escrita}
+        maxLength={LEGENDA_MAX}
+        placeholder="Ex.: Choco panado em farinha de trigo, frito na hora, com molho de salsa"
+        onChangeText={(t) => aoMudar(t.trim() ? t : null)}
+      />
+      <Text style={{ color: cores.textoSuave, fontSize: 12 }}>
+        Diz como é feito e com o quê. Evita frases como «o melhor de Luanda».
+        {!escrita.trim() && (usada ? ' Vazia: usa-se a primeira frase da descrição.' : ' Vazia: o cartão só mostra o preço.')}
+      </Text>
+      {/* Pré-visualização do cartão como o amigo o vê no WhatsApp */}
+      <View style={{ borderRadius: 8, backgroundColor: '#1F2C34', padding: espaco.s, gap: 2 }}>
+        <Text style={{ color: '#E9EDEF', fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
+          {(prato.nome.trim() || 'Nome do prato') + ' · Cozinha da Alexandra'}
+        </Text>
+        <Text style={{ color: '#AEBAC1', fontSize: 12 }} numberOfLines={3}>
+          {descricaoDoCartao(usada, preco)}
+        </Text>
+        <Text style={{ color: '#AEBAC1', fontSize: 11 }}>🔗 mandabue.com.ao</Text>
+      </View>
+      {!usada && <Aviso>Este prato ainda não tem legenda: quem recebe o link não sabe o que é.</Aviso>}
     </View>
   );
 }

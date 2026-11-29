@@ -54,3 +54,18 @@ describe('og', () => {
     expect(out).toContain('content="summary"');
   });
 });
+
+describe('legenda do prato no cartão', () => {
+  const base = { nome: 'Choco frito', preco: 9000, foto_url: null, marca: 'Cozinha da Alexandra' };
+  test('com legenda: primeiro o que é o prato, depois o preço e o desconto (sem o mínimo)', () => {
+    const t = textosCartao({ ...base, convite: { codigo: 'MB4812', desconto: 1000, minimo: 5000 }, legenda: 'Choco panado em farinha de trigo, com molho de salsa.' });
+    expect(t.titulo).toBe('Choco frito · Cozinha da Alexandra');
+    expect(t.descricao).toBe('Choco panado em farinha de trigo, com molho de salsa · 9.000 Kz · −1.000 Kz no 1.º pedido com o código MB4812 🍲');
+  });
+  test('com legenda e sem código: o que é e o preço', () => {
+    expect(textosCartao({ ...base, convite: null, legenda: 'Choco panado' }).descricao).toBe('Choco panado · 9.000 Kz 🍲');
+  });
+  test('sem legenda: como antes', () => {
+    expect(textosCartao({ ...base, convite: null, legenda: null }).descricao).toBe('9.000 Kz · Comida de casa, entregue quente 🍲');
+  });
+});

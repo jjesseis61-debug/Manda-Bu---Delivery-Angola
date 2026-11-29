@@ -83,6 +83,12 @@ export async function chavePublicaPushWeb(): Promise<string | null> {
 }
 
 /** PWA: assinatura Web Push deste navegador */
+/** Legenda de partilha do prato (o que é e como é feito), ou null */
+export async function legendaPartilha(cardapioId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('legenda_partilha', { p_cardapio: cardapioId });
+  return error || typeof data !== 'string' || !data ? null : data;
+}
+
 export async function registarPushWeb(endpoint: string, p256dh: string, auth: string) {
   verificar(await supabase.rpc('registar_push_web', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth }));
 }

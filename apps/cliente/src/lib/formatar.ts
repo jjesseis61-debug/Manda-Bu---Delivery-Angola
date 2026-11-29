@@ -364,20 +364,23 @@ export function mensagemPartilhaPrato(
   marca: string,
   link: string,
   convite?: { codigo: string; desconto: number; minimo?: number } | null,
+  legenda?: string | null,
 ): string {
   // Enxuta: o cartão de pré-visualização do link já mostra foto + nome + preço. O texto fica com
-  // o nome (rede de segurança, se a pré-visualização não aparecer) e a chamada à acção; com
-  // código de convite, o benefício do amigo vem primeiro (negrito do WhatsApp).
+  // o nome (rede de segurança, se a pré-visualização não aparecer), o que é o prato (a legenda, para
+  // o amigo saber o que vai comer) e a chamada à acção; com código de convite, o benefício do amigo.
   // Sem espaços nas pontas: "*Bitoque *" não é negrito no WhatsApp e estraga o resto da frase.
   nome = nome.trim();
+  const frase = legenda?.trim().replace(/[.;:,\s]+$/, '');
+  const oQue = frase ? ` ${frase}.` : '';
   if (convite && convite.desconto > 0) {
     const cond = convite.minimo && convite.minimo > 0 ? ` (pedidos a partir de ${formatarKz(convite.minimo)})` : '';
     return (
-      `🍲 Experimenta o *${nome}* da ${marca}! ` +
+      `🍲 Experimenta o *${nome}* da ${marca}!${oQue} ` +
       `Com o meu código *${convite.codigo}* ganhas *${formatarKz(convite.desconto)} de desconto* no teu 1.º pedido${cond} 👇\n${link}`
     );
   }
-  return `🍲 ${nome} · ${marca}\nInstala a app e faz o teu pedido 👇\n${link}`;
+  return `🍲 ${nome} · ${marca}${frase ? `\n${frase}.` : ''}\nInstala a app e faz o teu pedido 👇\n${link}`;
 }
 
 /** Prova social: "X pessoas pediram este mês" (singular quando é 1) */
