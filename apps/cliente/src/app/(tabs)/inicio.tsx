@@ -48,7 +48,7 @@ import { corEstadoPedido, formatarData, formatarKz, horaLuanda, mensagemErro, no
 import { gruposEsgotados, precoMinimo } from '@/lib/opcoes';
 import { usePartilhar } from '@/components/Partilhar';
 import { ConviteInstalar } from '@/components/InstalarApp';
-import { FaixaAvisosDesligados } from '@/components/LigarAvisos';
+import { BoasVindasApp, FaixaAvisosDesligados } from '@/components/LigarAvisos';
 import { usePedirDeNovo } from '@/lib/pedirDeNovo';
 import { useSessao } from '@/lib/sessao';
 import {
@@ -458,6 +458,7 @@ export default function Inicio() {
         )}
         {pedidoActivo && <FaixaAvisosDesligados pedidoId={pedidoActivo.id} />}
         <ConviteInstalar />
+        <BoasVindasApp />
         {maisZona.length > 0 && (
           <Cartao estilo={{ gap: espaco.xs }}>
             <Text style={{ fontWeight: '700', color: cores.texto }}>🔥 O mais pedido na tua zona</Text>

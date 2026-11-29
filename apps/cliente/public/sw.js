@@ -71,6 +71,7 @@ self.addEventListener('push', (e) => {
 // Ecrã a abrir ao tocar (igual a rotaDaNotificacao em src/lib/push.ts)
 function rotaDoAviso(d) {
   const c = d && d.codigo;
+  if (c === 'teste') return '/inicio'; // aviso de teste ao ligar os avisos
   if (c === 'N31' && typeof d.link === 'string' && d.link.startsWith('/')) return d.link;
   if (['N2', 'N3', 'N4', 'N5', 'N6', 'N43', 'N44'].includes(c)) return '/convida';
   if (c === 'N7') return '/destaques';

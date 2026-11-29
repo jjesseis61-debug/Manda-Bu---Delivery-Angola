@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
-import { PASSOS_IPHONE } from '@/components/LigarAvisos';
+import { CartaoLigarAvisos, PASSOS_IPHONE } from '@/components/LigarAvisos';
 import { Botao, Cartao, Paragrafo } from '@/components/ui';
 import { adiarInstalacao, instalacaoAdiada, pedirInstalacao, useModoInstalar } from '@/lib/instalar';
 import { cores, espaco } from '@/lib/tema';
@@ -38,6 +38,10 @@ export function ConviteInstalar() {
   const modo = useModoInstalar();
   const [escondido, setEscondido] = useState(() => Platform.OS !== 'web' || instalacaoAdiada());
   const [verPassos, setVerPassos] = useState(false);
+  // Acabou de aceitar instalar: o mesmo cartão passa ao último passo, ligar os avisos (com um toque
+  // novo do cliente: pedir sozinho, sem toque, faz o Chrome esconder ou bloquear a pergunta)
+  const [instalouAgora, setInstalouAgora] = useState(false);
+  if (instalouAgora) return <CartaoLigarAvisos contexto="instalada" aoFechar={() => setInstalouAgora(false)} />;
   if (escondido || modo === 'instalada' || modo === 'nenhum') return null;
 
   const fechar = () => {
@@ -63,7 +67,16 @@ export function ConviteInstalar() {
         </Pressable>
       </View>
       {modo === 'botao' ? (
-        <Botao titulo="Instalar" aoCarregar={() => void pedirInstalacao().then((ok) => ok && setEscondido(true))} />
+        <Botao
+          titulo="Instalar"
+          aoCarregar={() =>
+            void pedirInstalacao().then((ok) => {
+              if (!ok) return;
+              setEscondido(true);
+              setInstalouAgora(true);
+            })
+          }
+        />
       ) : verPassos ? (
         <Passos passos={passos} />
       ) : (

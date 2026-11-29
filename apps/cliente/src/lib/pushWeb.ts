@@ -51,9 +51,11 @@ async function assinaturaActual(): Promise<PushSubscription | null> {
 export async function estadoPushWeb(): Promise<EstadoPushWeb> {
   if (Platform.OS !== 'web') return 'nao_suportado';
   if (iphoneSemInstalar()) return 'instalar_no_iphone';
-  if (!temApis() || !(await chaveVapid())) return 'nao_suportado';
+  if (!temApis()) return 'nao_suportado';
   if (Notification.permission === 'denied') return 'bloqueado';
   if (Notification.permission !== 'granted') return 'desligado';
+  // Sem chave (visitante, ainda sem conta): já autorizou; o registo faz-se ao entrar (renovarPushWeb)
+  if (!(await chaveVapid())) return 'ligado';
   return (await assinaturaActual()) ? 'ligado' : 'desligado';
 }
 
@@ -63,18 +65,43 @@ async function enviarAssinatura(sub: PushSubscription) {
   await registarPushWeb(j.endpoint, j.keys.p256dh, j.keys.auth);
 }
 
-/** Pede autorização (tem de ser num toque do cliente) e liga os avisos neste navegador */
-export async function ligarPushWeb(): Promise<EstadoPushWeb> {
-  const VAPID = temApis() ? await chaveVapid() : null;
-  if (!VAPID) return 'nao_suportado';
-  const permissao = await Notification.requestPermission();
-  if (permissao !== 'granted') return permissao === 'denied' ? 'bloqueado' : 'desligado';
+async function assinarEEnviar(VAPID: string): Promise<void> {
   const reg = await navigator.serviceWorker.ready;
   const sub =
     (await reg.pushManager.getSubscription()) ??
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveParaBytes(VAPID) as BufferSource }));
   await enviarAssinatura(sub);
+}
+
+/**
+ * Pede autorização (tem de ser num toque do cliente) e liga os avisos neste navegador.
+ * A pergunta do navegador vem primeiro, antes de qualquer espera, para não perder o toque.
+ * Visitante (sem conta): fica só a autorização; a assinatura é registada quando entrar.
+ */
+export async function ligarPushWeb(): Promise<EstadoPushWeb> {
+  if (!temApis()) return 'nao_suportado';
+  const permissao = await Notification.requestPermission();
+  if (permissao !== 'granted') return permissao === 'denied' ? 'bloqueado' : 'desligado';
+  const VAPID = await chaveVapid();
+  if (VAPID) await assinarEEnviar(VAPID);
   return 'ligado';
+}
+
+/** Aviso de teste logo a seguir a ligar: mostra que funciona (mostrado pelo próprio telemóvel) */
+export async function avisoDeTeste(): Promise<void> {
+  try {
+    if (!temApis() || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('🔔 Avisos ligados!', {
+      body: 'Vais saber quando a cozinha confirmar e quando o teu pedido sair para entrega.',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: 'avisos-ligados',
+      data: { codigo: 'teste' },
+    });
+  } catch {
+    // sem aviso de teste: os avisos continuam ligados
+  }
 }
 
 /** Desliga os avisos neste navegador (ou ao sair da conta) */
@@ -86,12 +113,20 @@ export async function desligarPushWeb(): Promise<void> {
   await sub.unsubscribe().catch(() => undefined);
 }
 
-/** Ao abrir a PWA com sessão: se já tinha autorizado, volta a enviar a assinatura (pode ter mudado) */
+/**
+ * Ao abrir a PWA com sessão (ou logo a seguir a entrar): se já tinha autorizado, volta a enviar a
+ * assinatura (pode ter mudado); se autorizou como visitante e ainda não há assinatura, cria-a agora.
+ */
 export async function renovarPushWeb(): Promise<void> {
   try {
     if (!temApis() || Notification.permission !== 'granted') return;
     const sub = await assinaturaActual();
-    if (sub) await enviarAssinatura(sub);
+    if (sub) {
+      await enviarAssinatura(sub);
+      return;
+    }
+    const VAPID = await chaveVapid();
+    if (VAPID) await assinarEEnviar(VAPID);
   } catch {
     // tenta na próxima abertura
   }

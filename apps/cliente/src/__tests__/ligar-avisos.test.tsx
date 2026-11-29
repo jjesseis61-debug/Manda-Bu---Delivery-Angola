@@ -3,9 +3,9 @@ import { act, fireEvent, renderRouter, waitFor } from 'expo-router/testing-libra
 import { Platform } from 'react-native';
 
 import { CartaoLigarAvisos } from '@/components/LigarAvisos';
-import { estadoPushWeb, ligarPushWeb } from '@/lib/pushWeb';
+import { avisoDeTeste, estadoPushWeb, ligarPushWeb } from '@/lib/pushWeb';
 
-jest.mock('@/lib/pushWeb', () => ({ estadoPushWeb: jest.fn(), ligarPushWeb: jest.fn() }));
+jest.mock('@/lib/pushWeb', () => ({ estadoPushWeb: jest.fn(), ligarPushWeb: jest.fn(), avisoDeTeste: jest.fn() }));
 
 const osOriginal = Platform.OS;
 beforeAll(() => Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true }));
@@ -23,6 +23,7 @@ test('no pedido, com avisos desligados: «Avisa-me quando sair para entrega» e 
     fireEvent.press(e.getByText('Ligar avisos'));
   });
   expect(ligarPushWeb).toHaveBeenCalled();
+  expect(avisoDeTeste).toHaveBeenCalled(); // recompensa imediata: o aviso de teste chega logo
   await waitFor(() => expect(e.queryByText(/Avisa-me quando sair/)).toBeNull());
 });
 
@@ -45,4 +46,16 @@ test('já ligados: não mostra nada', async () => {
   const e = ecra();
   await waitFor(() => expect(estadoPushWeb).toHaveBeenCalled());
   expect(e.queryByText(/Avisa-me/)).toBeNull();
+});
+
+test('logo a seguir a instalar: «Último passo», com «Agora não»', async () => {
+  (estadoPushWeb as jest.Mock).mockResolvedValue('desligado');
+  const fechar = jest.fn();
+  const e = renderRouter({ index: () => <CartaoLigarAvisos contexto="instalada" aoFechar={fechar} /> }, { initialUrl: '/' });
+  await waitFor(() => expect(e.getByText(/Último passo: liga os avisos/)).toBeTruthy());
+  expect(e.getByText(/É grátis/)).toBeTruthy();
+  await act(async () => {
+    fireEvent.press(e.getByText('Agora não'));
+  });
+  expect(fechar).toHaveBeenCalled();
 });

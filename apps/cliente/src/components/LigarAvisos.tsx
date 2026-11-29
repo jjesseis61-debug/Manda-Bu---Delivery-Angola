@@ -7,8 +7,8 @@ import { Platform, Pressable, Text, View } from 'react-native';
 
 import { Aviso as Caixa, Botao, Cartao, Paragrafo } from '@/components/ui';
 import { mensagemErro } from '@/lib/formatar';
-import { eIphone } from '@/lib/instalar';
-import { estadoPushWeb, ligarPushWeb, type EstadoPushWeb } from '@/lib/pushWeb';
+import { eIphone, estaInstalada } from '@/lib/instalar';
+import { avisoDeTeste, estadoPushWeb, ligarPushWeb, type EstadoPushWeb } from '@/lib/pushWeb';
 import { cores, espaco, raio } from '@/lib/tema';
 
 const EVENTO = 'mb-avisos';
@@ -42,6 +42,13 @@ function useEstadoAvisosEditavel(): [EstadoPushWeb | null, (e: EstadoPushWeb) =>
 
 export function avisosDesligados(estado: EstadoPushWeb | null): boolean {
   return estado === 'desligado' || estado === 'bloqueado' || estado === 'instalar_no_iphone';
+}
+
+/** Depois de ligar: guarda o estado, avisa os outros ecrãs e mostra logo um aviso de teste (Skinner) */
+function depoisDeLigar(novo: EstadoPushWeb, setEstado: (e: EstadoPushWeb) => void) {
+  setEstado(novo);
+  avisarMudanca();
+  if (novo === 'ligado') void avisoDeTeste();
 }
 
 function avisarMudanca() {
@@ -82,18 +89,33 @@ export const PASSOS_IPHONE = [
   'Abre a Cozinha da Alexandra pelo ícone novo e toca em «Ligar avisos».',
 ];
 
-type Contexto = 'pedido' | 'geral';
+type Contexto = 'pedido' | 'geral' | 'instalada' | 'boas_vindas';
+
+const TITULOS: Record<Contexto, string> = {
+  pedido: '🔔 Avisa-me quando sair para entrega',
+  geral: '🔔 Receber os avisos no telemóvel',
+  instalada: '✓ Instalada! Último passo: liga os avisos',
+  boas_vindas: '👋 Bem-vindo à app! Liga os avisos do teu pedido',
+};
+
+const TEXTOS: Record<Contexto, string> = {
+  pedido:
+    'Recebe um aviso quando a cozinha confirmar e quando o estafeta sair, mesmo com o site fechado. Não precisas de ficar a olhar para esta página.',
+  geral: 'Sabe logo quando o pedido é confirmado, sai para entrega ou ganhas no Convida, mesmo com o site fechado.',
+  instalada: 'Para saberes quando a cozinha confirma e quando o teu almoço sai para entrega. É grátis e gasta muito poucos dados.',
+  boas_vindas: 'Para saberes quando a cozinha confirma e quando o teu almoço sai para entrega. É grátis e gasta muito poucos dados.',
+};
 
 /**
  * Cartão para ligar os avisos. Não aparece quando já estão ligados ou o navegador não os suporta.
  * contexto 'pedido': o título fala do pedido acabado de fazer («Avisa-me quando sair para entrega»).
  */
-export function CartaoLigarAvisos({ contexto = 'geral' }: { contexto?: Contexto }) {
+export function CartaoLigarAvisos({ contexto = 'geral', aoFechar }: { contexto?: Contexto; aoFechar?: () => void }) {
   const [estado, setEstado] = useEstadoAvisosEditavel();
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   if (Platform.OS !== 'web' || !avisosDesligados(estado)) return null;
-  const titulo = contexto === 'pedido' ? '🔔 Avisa-me quando sair para entrega' : '🔔 Receber os avisos no telemóvel';
+  const titulo = TITULOS[contexto];
   return (
     <Cartao estilo={{ gap: espaco.s, borderLeftWidth: 4, borderLeftColor: cores.marca }}>
       <Text style={{ fontWeight: '700', color: cores.texto, fontSize: 16 }}>{titulo}</Text>
@@ -111,11 +133,7 @@ export function CartaoLigarAvisos({ contexto = 'geral' }: { contexto?: Contexto 
       )}
       {estado === 'desligado' && (
         <>
-          <Paragrafo suave>
-            {contexto === 'pedido'
-              ? 'Recebe um aviso quando a cozinha confirmar e quando o estafeta sair, mesmo com o site fechado. Não precisas de ficar a olhar para esta página.'
-              : 'Sabe logo quando o pedido é confirmado, sai para entrega ou ganhas no Convida, mesmo com o site fechado.'}
-          </Paragrafo>
+          <Paragrafo suave>{TEXTOS[contexto]}</Paragrafo>
           <Botao
             titulo="Ligar avisos"
             aCarregar={ocupado}
@@ -123,10 +141,7 @@ export function CartaoLigarAvisos({ contexto = 'geral' }: { contexto?: Contexto 
               setOcupado(true);
               setErro(null);
               ligarPushWeb()
-                .then((novo) => {
-                  setEstado(novo);
-                  avisarMudanca();
-                })
+                .then((novo) => depoisDeLigar(novo, setEstado))
                 .catch((e) => setErro(mensagemErro(e)))
                 .finally(() => setOcupado(false));
             }}
@@ -135,7 +150,42 @@ export function CartaoLigarAvisos({ contexto = 'geral' }: { contexto?: Contexto 
         </>
       )}
       {erro && <Caixa tipo="erro">{erro}</Caixa>}
+      {aoFechar && <Botao titulo="Agora não" variante="texto" aoCarregar={aoFechar} />}
     </Cartao>
+  );
+}
+
+// Primeira abertura pela app instalada (sobretudo no iPhone, onde só aqui se pode pedir): uma vez só
+const CHAVE_BOAS_VINDAS = 'mb-boas-vindas-app';
+
+function jaDeuBoasVindas(): boolean {
+  try {
+    return window.localStorage.getItem(CHAVE_BOAS_VINDAS) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function marcarBoasVindas(): void {
+  try {
+    window.localStorage.setItem(CHAVE_BOAS_VINDAS, '1');
+  } catch {
+    // sem armazenamento: o cartão volta na próxima abertura, que também serve
+  }
+}
+
+/** No Início, a primeira vez que a app instalada abre com os avisos desligados */
+export function BoasVindasApp() {
+  const [visivel, setVisivel] = useState(() => Platform.OS === 'web' && estaInstalada() && !jaDeuBoasVindas());
+  if (!visivel) return null;
+  return (
+    <CartaoLigarAvisos
+      contexto="boas_vindas"
+      aoFechar={() => {
+        marcarBoasVindas();
+        setVisivel(false);
+      }}
+    />
   );
 }
 
@@ -158,10 +208,7 @@ export function FaixaAvisosDesligados({ pedidoId }: { pedidoId: string }) {
         }
         setOcupado(true);
         ligarPushWeb()
-          .then((novo) => {
-            setEstado(novo);
-            avisarMudanca();
-          })
+          .then((novo) => depoisDeLigar(novo, setEstado))
           .catch(() => router.push({ pathname: '/pedido/[id]', params: { id: pedidoId } }))
           .finally(() => setOcupado(false));
       }}>
