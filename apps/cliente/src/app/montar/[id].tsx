@@ -8,7 +8,7 @@ import { BotaoPartilhar } from '@/components/BotaoPartilhar';
 import { Confirmar } from '@/components/Confirmar';
 import { FaixaConfianca } from '@/components/FaixaConfianca';
 import { ACarregar, Aviso, Botao, Ecra, Paragrafo, Subtitulo } from '@/components/ui';
-import { lerComponentes, lerDoses, lerItemCardapio, lerOpcoes, lerUnidadesOpcoes, visitaExperiencia } from '@/lib/api';
+import { lerComponentes, lerDoses, lerItemCardapio, lerOpcoes, lerUnidadesOpcoes } from '@/lib/api';
 import { gruposComStock } from '@/lib/balcaoPanelas';
 import { lerCodigoPendente } from '@/lib/convite';
 import { type PendenteMontar, useCarrinho } from '@/lib/carrinho';
@@ -114,38 +114,6 @@ export default function MontarPrato() {
       });
   }, [id, rever, carregado, visitante]);
 
-  // Teste do balcão de panelas (Skinner: grupo de controlo antes de adoptar). Cada cliente fica sempre
-  // no mesmo grupo: B vê o balcão, A a lista. Desligado, sem conta, a rever um pedido ou com erro: a lista.
-  const comTeste = carregado && !visitante && ligada('teste_balcao_recipientes') && rever !== '1';
-  // null enquanto o servidor diz o grupo (evita mostrar a lista e trocar logo a seguir)
-  const [balcao, setBalcao] = useState<boolean | null>(false);
-  const abertoEm = useRef(Date.now());
-  useEffect(() => {
-    if (!comTeste) {
-      setBalcao(false);
-      return;
-    }
-    let vivo = true;
-    abertoEm.current = Date.now();
-    setBalcao(null);
-    // Rede fraca (Prahalad): se o grupo não chega em 2,5 s, abre a lista e não volta a trocar
-    const limite = setTimeout(() => {
-      if (vivo) setBalcao(false);
-      vivo = false;
-    }, 2500);
-    visitaExperiencia('balcao_recipientes')
-      .then((g) => vivo && setBalcao(g === 'B'))
-      .catch(() => vivo && setBalcao(false))
-      .finally(() => clearTimeout(limite));
-    return () => {
-      vivo = false;
-      clearTimeout(limite);
-    };
-  }, [comTeste, id]);
-  /** Tempo até «Adicionar» nos dois grupos (falha em silêncio; o servidor guarda o mais rápido do dia) */
-  const contarAdicionar = () => {
-    if (comTeste) void visitaExperiencia('balcao_recipientes', (Date.now() - abertoEm.current) / 1000).catch(() => undefined);
-  };
 
   useEffect(() => {
     if (!carregado || visitante) return;
@@ -159,11 +127,15 @@ export default function MontarPrato() {
   // Aberto por link: espera pelos interruptores antes de decidir
   if (!carregado) return <ACarregar />;
   if (!visitante && !ligada('pratos_montaveis')) return <Redirect href="/inicio" />;
-  if (item === undefined || balcao === null) return <ACarregar />;
+  if (item === undefined) return <ACarregar />;
   if (item === null) return <Ecra><Aviso tipo="erro">{erro ?? 'Este prato já não está disponível.'}</Aviso></Ecra>;
 
   // As opções que acabaram no stock saem da escolha (lista e balcão): o servidor recusaria o pedido
   const grupos = gruposComStock(gruposLidos, unidades);
+  // Balcão de panelas para todos (clientes e visitantes): o teste com grupo de controlo terminou e a
+  // lista fica desligada por agora. A lista só aparece ao rever os pratos de «Pedir de novo», e um
+  // prato sem nada para escolher continua com a página simples.
+  const balcao = rever !== '1' && (grupos.length > 0 || componentes.length > 0);
   const opcoes = opcoesEscolhidas(grupos, escolhidas);
   const fotoDaOpcao = (id: string) => grupos.flatMap((g) => g.opcoes).find((x) => x.id === id)?.foto_url ?? null;
   const semEstes = componentes.filter((c) => tirados.includes(c.produto_id));
@@ -300,13 +272,13 @@ export default function MontarPrato() {
         tituloAdicionar={tituloAdicionar}
         adicionarDesactivado={faltam.length > 0 || esgotados.length > 0 || abaixoMinimo}
         aoAdicionar={() => {
-          contarAdicionar();
           adicionarNaCozinha(voltar);
         }}
         topo={
           <View style={{ gap: espaco.s }}>
             <Text style={{ fontSize: 20, fontWeight: '700', color: cores.texto }}>{item.nome.trim()}</Text>
             {item.descricao && <Paragrafo suave>{item.descricao}</Paragrafo>}
+            <BotaoPartilhar nome={item.nome} id={item.id} />
             {convite && <Aviso tipo="sucesso">{convite}</Aviso>}
             {minimo > 0 && (
               <Text style={{ color: cores.marca, fontSize: 13, fontWeight: '600' }}>O valor mínimo para servir é {formatarKz(minimo)}.</Text>
@@ -517,8 +489,7 @@ export default function MontarPrato() {
                   seguirFila();
                   return;
                 }
-                contarAdicionar();
-                adicionarNaCozinha(voltar);
+                      adicionarNaCozinha(voltar);
               }}
             />
             {pendente && <Botao titulo="Tirar este prato do pedido" variante="texto" aoCarregar={seguirFila} />}

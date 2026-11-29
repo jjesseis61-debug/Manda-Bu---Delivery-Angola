@@ -205,13 +205,12 @@ describe('ecrã Servir o prato', () => {
     mockDoses.valor = [];
   });
 
-  test('grupo B: serve passo a passo, com a panela vazia e o tempo até Adicionar', async () => {
+  test('para todos: serve passo a passo, com a panela vazia (o teste com grupo de controlo terminou)', async () => {
     mockGrupo.valor = 'B';
     mockDoses.valor = [{ cardapio_id: 'm', restantes: 4 }];
     mockUnidades.valor = { gasosa: 2, cola: 0 };
     const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
     await act(async () => undefined);
-    expect(mockVisita).toHaveBeenCalledWith('balcao_recipientes');
     expect(ecra.getByText('Arroz ou funje?')).toBeTruthy();
     expect(ecra.getByText('Restam 4 pratos hoje')).toBeTruthy();
     // Sem base não se segue
@@ -257,19 +256,15 @@ describe('ecrã Servir o prato', () => {
       ],
       [],
     );
-    expect(mockVisita).toHaveBeenCalledWith('balcao_recipientes', expect.any(Number));
+    expect(mockVisita).not.toHaveBeenCalled();
   });
 
-  test('grupo A: fica a lista de sempre e também conta o tempo até Adicionar', async () => {
+  test('quem estava no grupo A (lista) também vê o balcão agora', async () => {
     mockGrupo.valor = 'A';
     const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
     await act(async () => undefined);
-    expect(ecra.queryByText('Arroz ou funje?')).toBeNull();
-    expect(ecra.getByText('🍽️ O teu prato')).toBeTruthy();
-    fireEvent.press(ecra.getByText('Arroz'));
-    fireEvent.press(ecra.getByText('Frango'));
-    fireEvent.press(ecra.getByText('Adicionar · 1.900 Kz'));
-    expect(mockAdicionar).toHaveBeenCalled();
-    expect(mockVisita).toHaveBeenCalledWith('balcao_recipientes', expect.any(Number));
+    expect(ecra.getByText('Arroz ou funje?')).toBeTruthy();
+    expect(ecra.queryByText('🍽️ O teu prato')).toBeNull();
+    expect(mockVisita).not.toHaveBeenCalled();
   });
 });

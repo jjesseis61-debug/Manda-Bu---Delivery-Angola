@@ -64,14 +64,17 @@ jest.mock('@/lib/api', () => ({
   ],
 }));
 
+// O ecrã é o balcão de panelas, passo a passo: Base → Extras (→ Ingredientes); o botão de baixo
+// diz o que falta ou o passo seguinte, e só no último passo adiciona.
 test('só adiciona com a base escolhida, com o preço dos extras', async () => {
   const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
   await act(async () => undefined);
-  expect(ecra.getByText('Falta escolher: Base.')).toBeTruthy();
-  fireEvent.press(ecra.getByText('Adicionar · 2.500 Kz'));
-  expect(mockAdicionar).not.toHaveBeenCalled();
+  fireEvent.press(ecra.getByText('Falta: base'));
+  expect(ecra.queryByText('Ovo')).toBeNull(); // sem base não passa ao passo seguinte
 
   fireEvent.press(ecra.getByText('Funge'));
+  expect(ecra.getByText('🥄 no prato')).toBeTruthy();
+  fireEvent.press(ecra.getByText('Seguinte: extras'));
   fireEvent.press(ecra.getByText('Ovo'));
   fireEvent.press(ecra.getByText('Adicionar · 2.700 Kz'));
   expect(mockAdicionar).toHaveBeenCalledWith(
@@ -84,12 +87,15 @@ test('só adiciona com a base escolhida, com o preço dos extras', async () => {
 test('base toda esgotada: o prato aparece esgotado e não se adiciona', async () => {
   mockBaseEsgotada.valor = true;
   mockAdicionar.mockClear();
-  const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
-  await act(async () => undefined);
-  expect(ecra.getByText('Esgotado de momento: não há nenhuma opção disponível em Base.')).toBeTruthy();
-  fireEvent.press(ecra.getByText('Esgotado'));
-  expect(mockAdicionar).not.toHaveBeenCalled();
-  mockBaseEsgotada.valor = false;
+  try {
+    const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
+    await act(async () => undefined);
+    expect(ecra.getByText('Esgotado de momento: não há nenhuma opção disponível em Base.')).toBeTruthy();
+    fireEvent.press(ecra.getByText('Falta: base'));
+    expect(mockAdicionar).not.toHaveBeenCalled();
+  } finally {
+    mockBaseEsgotada.valor = false;
+  }
 });
 
 test('tirar ingredientes: o preço desce pelo valor de cada um e fica sempre pelo menos um', async () => {
@@ -98,32 +104,41 @@ test('tirar ingredientes: o preço desce pelo valor de cada um e fica sempre pel
     { cardapio_id: 'm', produto_id: 'frango', nome: 'Frango', quantidade: 250, unidade: 'g', valor: 1026 },
     { cardapio_id: 'm', produto_id: 'cebola', nome: 'Cebola', quantidade: 50, unidade: 'g', valor: 25 },
   ];
-  const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
-  await act(async () => undefined);
-  fireEvent.press(ecra.getByText('Funge'));
-  fireEvent.press(ecra.getByLabelText('Tirar Cebola'));
-  expect(ecra.getByText('Adicionar · 2.475 Kz')).toBeTruthy();
-  // Com a cebola tirada, o frango (o último) já não se pode tirar
-  expect(ecra.getByLabelText('Tirar Frango').props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
-  fireEvent.press(ecra.getByText('Adicionar · 2.475 Kz'));
-  expect(mockAdicionar).toHaveBeenCalledWith(
-    expect.objectContaining({ id: 'm' }),
-    [expect.objectContaining({ id: 'funge', nome: 'Funge', preco_extra: 0 })],
-    [expect.objectContaining({ produto_id: 'cebola', valor: 25 })],
-  );
-  mockComponentes.valor = [];
+  try {
+    const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
+    await act(async () => undefined);
+    fireEvent.press(ecra.getByText('Funge'));
+    fireEvent.press(ecra.getByText('Seguinte: extras'));
+    fireEvent.press(ecra.getByText('Seguinte: ingredientes'));
+    fireEvent.press(ecra.getByLabelText('Tirar Cebola'));
+    expect(ecra.getByText('Adicionar · 2.475 Kz')).toBeTruthy();
+    // Com a cebola tirada, o frango (o último) já não se pode tirar
+    expect(ecra.getByLabelText('Tirar Frango').props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+    fireEvent.press(ecra.getByText('Adicionar · 2.475 Kz'));
+    expect(mockAdicionar).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'm' }),
+      [expect.objectContaining({ id: 'funge', nome: 'Funge', preco_extra: 0 })],
+      [expect.objectContaining({ produto_id: 'cebola', valor: 25 })],
+    );
+  } finally {
+    mockComponentes.valor = [];
+  }
 });
 
 test('acabaram as doses de hoje: o prato aparece esgotado', async () => {
   mockAdicionar.mockClear();
   mockDoses.valor = [{ cardapio_id: 'm', restantes: 0 }];
-  const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
-  await act(async () => undefined);
-  expect(ecra.getByText('Esgotado: acabaram as doses de hoje.')).toBeTruthy();
-  fireEvent.press(ecra.getByText('Funge'));
-  fireEvent.press(ecra.getByText('Esgotado'));
-  expect(mockAdicionar).not.toHaveBeenCalled();
-  mockDoses.valor = [];
+  try {
+    const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
+    await act(async () => undefined);
+    expect(ecra.getByText('Esgotado: acabaram as doses de hoje.')).toBeTruthy();
+    fireEvent.press(ecra.getByText('Funge'));
+    fireEvent.press(ecra.getByText('Seguinte: extras'));
+    fireEvent.press(ecra.getByText('Esgotado'));
+    expect(mockAdicionar).not.toHaveBeenCalled();
+  } finally {
+    mockDoses.valor = [];
+  }
 });
 
 describe('"Pedir de novo" de um prato que mudou', () => {
@@ -165,7 +180,7 @@ describe('"Pedir de novo" de um prato que mudou', () => {
     const ecra = renderRouter(rotas, { initialUrl: '/montar/m' });
     await act(async () => undefined);
     expect(ecra.queryByText(/Do teu pedido anterior/)).toBeNull();
-    expect(ecra.getByText('Falta escolher: Base.')).toBeTruthy();
+    expect(ecra.getByText('Falta: base')).toBeTruthy(); // o balcão, a começar do zero
   });
 });
 
@@ -262,6 +277,27 @@ describe('visitante (sem conta) pelo link', () => {
     expect(mockAdicionar).toHaveBeenCalledWith(expect.objectContaining({ id: 'm' }), [], []);
     await act(async () => undefined);
     expect(ecra.getByText('Cardápio da cozinha')).toBeTruthy();
+  });
+
+  test('prato com opções: o visitante também serve no balcão de panelas', async () => {
+    mockLerPratoVisitante.mockResolvedValue({
+      prato: { id: 'm', nome: 'Serve o teu próprio prato', descricao: null, categoria: null, preco: 0, foto_url: null, do_dia: false, cozinha_id: 'v', prato_base_id: null, pedidos_mes: 0 },
+      cozinha: { id: 'v', nome: 'Viana' },
+      esgotado: false,
+      grupos: [
+        { id: 'g1', cardapio_id: 'm', nome: 'Base', minimo: 1, maximo: 1, ordem: 1,
+          opcoes: [{ id: 'arroz', nome: 'Arroz', preco_extra: 700, ordem: 1 }, { id: 'funge', nome: 'Funge', preco_extra: 600, ordem: 2 }] },
+      ],
+      componentes: [],
+      convite: null,
+    });
+    const ecra = renderRouter(rotas, { initialUrl: '/montar/m' });
+    await act(async () => undefined);
+    expect(ecra.getByText('Arroz ou funge?')).toBeTruthy();
+    expect(ecra.getByLabelText('Passo 1: Base')).toBeTruthy();
+    fireEvent.press(ecra.getByText('Arroz'));
+    fireEvent.press(ecra.getByText('Adicionar · 700 Kz'));
+    expect(mockAdicionar).toHaveBeenCalledWith(expect.objectContaining({ id: 'm' }), [expect.objectContaining({ id: 'arroz' })], []);
   });
 
   test('prato que já não está disponível: explica', async () => {
