@@ -59,6 +59,7 @@ export const ecras: EntradaMenu[] = [
   { rota: '/atendimento', grupos: ['operacao'], titulo: 'Atendimento', descricao: 'Conversas dos clientes que o assistente passou para uma pessoa', permissoes: ['atendimento.responder'] },
   { rota: '/caixa', grupos: ['operacao'], titulo: 'Caixa', descricao: 'Abrir, sangrias e fecho com a contagem do dinheiro', permissoes: ['vendas.registar'] },
   { rota: '/analista', grupos: ['controlo'], titulo: 'Analista', descricao: 'Pergunta sobre o negócio e lê o relatório do mês', permissoes: ['analista.usar'] },
+  { rota: '/habito', grupos: ['controlo'], titulo: 'Hábito dos clientes', descricao: 'Quem pede todas as semanas e quanto tempo até ao 2.º pedido', permissoes: ['analista.usar', 'clientes.gerir'] },
   { rota: '/teste-fotos', grupos: ['controlo'], titulo: 'Teste das fotografias', descricao: 'Fotografia grande ou média no Início do cliente: qual dá mais pedidos', permissoes: ['analista.usar'] },
   { rota: '/teste-balcao', grupos: ['controlo'], titulo: 'Teste do balcão de panelas', descricao: 'Servir o prato: lista ou balcão de panelas, qual dá mais pedidos (com grupo de controlo)', permissoes: ['analista.usar'] },
   { rota: '/teste-compromisso', grupos: ['controlo'], titulo: 'Teste do compromisso', descricao: 'Agendados: «Vais estar em … às …?» reduz as ausências? (com grupo de controlo)', permissoes: ['analista.usar'] },

@@ -1,5 +1,5 @@
 /// <reference types="jest" />
-import { distanciaKm, moradaComPinoLonge, pinoLongeDaZona, textoFicaA } from '@/lib/pinZona';
+import { distanciaKm, moradaComPinoLonge, pinoLongeDaZona, textoFicaA, zonaMaisPerto } from '@/lib/pinZona';
 
 const zonas = [
   { id: 'mai', nome: 'Maianga', centro_lat: -8.826442, centro_lng: 13.2284 },
@@ -39,4 +39,10 @@ test('«fica ao lado» em vez de «fica a 0,0 km»', () => {
   const km = (n: number) => `${n.toFixed(1).replace('.', ',')} km`;
   expect(textoFicaA(0.02, km)).toBe('fica ao lado');
   expect(textoFicaA(1.24, km)).toBe('fica a 1,2 km');
+});
+
+test('1.º endereço: escolhe sozinho o bairro mais perto do pino (só se estiver perto)', () => {
+  expect(zonaMaisPerto(pinoViana, zonas)).toBe('via');
+  expect(zonaMaisPerto({ lat: -8.8265, lng: 13.229 }, zonas)).toBe('mai');
+  expect(zonaMaisPerto({ lat: -12.5, lng: 13.5 }, zonas)).toBeNull(); // Benguela: longe de todos
 });

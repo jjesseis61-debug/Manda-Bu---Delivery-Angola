@@ -134,6 +134,8 @@ select is((select string_agg(p.proname, ', ' order by p.proname)
                 'conta_mes', 'pagar_conta_mes', 'equipas_operador', 'equipa_operador', 'definir_equipa', 'decidir_extra',
                 'registar_dinheiro_conta_mes', 'decidir_pagamento_conta_mes', 'propor_acordo_equipa', 'aceitar_acordo_equipa',
                 'terminar_acordo_equipa', 'pagar_beneficio_equipa', 'passar_pedido_cozinha', 'legenda_partilha',
+                'guardar_prato', 'apagar_prato_guardado', 'meus_pratos_guardados', 'definir_surpresa', 'surpresa_hoje',
+                'surpresas_dos_pedidos', 'surpresa_do_pedido', 'metricas_habito',
                 'meu_pagamento_antes', 'pagar_antes', 'pagamentos_antes_lista', 'decidir_pagamento_antes', 'devolver_pagamento_antes',
                 -- faixa de confiança (pontualidade agregada)
                 'pontualidade_entregas', 'visitante_prato', 'visitante_cardapio', 'visitante_cozinhas', 'visitante_zonas', 'visitante_precos', 'visitante_convida', 'funcionalidades_publicas',

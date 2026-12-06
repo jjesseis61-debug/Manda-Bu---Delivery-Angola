@@ -54,6 +54,14 @@ export default function Registo() {
     };
   }, [sessao, perfil, actualizar]);
 
+  // Código aceite: segue sozinho ao fim de 2,5 s (menos um toque até ao 1.º pedido; o botão fica)
+  const aceite = !!aviso?.startsWith('Código aceite');
+  useEffect(() => {
+    if (!aceite) return;
+    const t = setTimeout(() => router.replace('/'), 2500);
+    return () => clearTimeout(t);
+  }, [aceite, router]);
+
   if (!sessao) return <Redirect href="/inicio" />;
   if (perfil && !aviso) return <Redirect href="/" />;
   if (!verificado) return <ACarregar />;
@@ -123,7 +131,8 @@ export default function Registo() {
   if (aviso) {
     return (
       <Ecra>
-        <Aviso tipo={aviso.startsWith('Código aceite') ? 'sucesso' : 'aviso'}>{aviso}</Aviso>
+        <Aviso tipo={aceite ? 'sucesso' : 'aviso'}>{aviso}</Aviso>
+        {aceite && <Paragrafo suave>A seguir para os pratos…</Paragrafo>}
         {recusado && (
           <>
             <CampoConvite rotulo="Outro código de convite (opcional)" valor={outro} aoMudar={setOutro} />

@@ -5,7 +5,7 @@ import { Dimensions, Image, Linking, Modal, Switch, Text, View } from 'react-nat
 import { AcompanharPedido } from '@/components/AcompanharPedido';
 import { Guarda } from '@/components/Guarda';
 import { ACarregar, Aviso, Botao, Campo, Cartao, Ecra, Escolha, Paragrafo, Subtitulo } from '@/components/ui';
-import { alertasAbertos, atribuirEntrega, caixasAbertas, estafetasParaAtribuir, informarAtraso, lerCozinhas, marcarPagadorDistinto, mudarEstado, pedidosAgendados, pedidosOperador, recusarEntrega, marcarPronto } from '@/lib/api';
+import { alertasAbertos, atribuirEntrega, caixasAbertas, estafetasParaAtribuir, informarAtraso, lerCozinhas, marcarPagadorDistinto, mudarEstado, pedidosAgendados, pedidosOperador, recusarEntrega, marcarPronto, surpresasDosPedidos } from '@/lib/api';
 import { formatarData, formatarDia, formatarKz, mensagemErro, nomeEstadoPedido } from '@/lib/formatar';
 import { imprimirHtml } from '@/lib/exportar';
 import { enviarComprovativo, escolherFoto } from '@/lib/fotos';
@@ -84,6 +84,8 @@ export default function Entregas() {
   const [atraso, setAtraso] = useState({ motivo: MOTIVOS_ATRASO[0], outro: '', minutos: '' });
   const [agendados, setAgendados] = useState<PedidoAgendado[]>([]);
   const [acompanhar, setAcompanhar] = useState<string | null>(null);
+  // Surpresa da cozinha por pedido (para não esquecer de a pôr no saco)
+  const [surpresas, setSurpresas] = useState<Record<string, string>>({});
 
   const carregar = useCallback(() => {
     Promise.all([
@@ -92,8 +94,10 @@ export default function Entregas() {
       lerCozinhas().catch(() => [] as Cozinha[]),
       alertasAbertos().catch(() => [] as AlertaPedido[]),
       pedidosAgendados().catch(() => [] as PedidoAgendado[]),
+      Promise.resolve().then(() => surpresasDosPedidos()).catch(() => ({}) as Record<string, string>),
     ])
-      .then(([p, c, cz, al, ag]) => {
+      .then(([p, c, cz, al, ag, sp]) => {
+        setSurpresas(sp);
         const porPedido: Record<string, AlertaPedido[]> = {};
         for (const a of al) porPedido[a.pedido_id] = [...(porPedido[a.pedido_id] ?? []), a];
         setAlertas(porPedido);
@@ -383,6 +387,9 @@ export default function Entregas() {
             {i.qtd} × {i.nome}
           </Text>
         ))}
+        {surpresas[p.pedido_id] && (
+          <Text style={{ fontWeight: '800', color: cores.sucesso }}>🎁 Levar a surpresa: {surpresas[p.pedido_id]}</Text>
+        )}
         {p.observacoes && <Text style={{ fontStyle: 'italic' }}>“{p.observacoes}”</Text>}
         <Text style={{ color: cores.textoSuave }}>
           Pedido {formatarData(p.criado_em, true)}

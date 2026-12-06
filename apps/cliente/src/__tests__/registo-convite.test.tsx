@@ -87,3 +87,23 @@ test('o servidor recusa o código do link: só então se pode escrever outro', a
   expect(mockLigar).toHaveBeenLastCalledWith('MB5678');
   expect(ecra.getByText('Código aceite.')).toBeTruthy();
 });
+
+test('código aceite: segue sozinho para os pratos ao fim de 2,5 s', async () => {
+  jest.useFakeTimers();
+  try {
+    mockCodigo.valor = 'MB-1234';
+    const ecra = renderRouter(rotas, { initialUrl: '/registo' });
+    await act(async () => undefined);
+    fireEvent.changeText(ecra.getByPlaceholderText('O teu nome'), 'Ana');
+    fireEvent.press(ecra.getByText('Criar conta'));
+    await act(async () => undefined);
+    expect(ecra.getByText(/Código aceite/)).toBeTruthy();
+    expect(ecra.getByText('Continuar')).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(2600);
+    });
+    expect(ecra.getByText('Porta')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});

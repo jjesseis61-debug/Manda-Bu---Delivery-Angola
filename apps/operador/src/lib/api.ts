@@ -1529,3 +1529,38 @@ export async function iaDasReceitasLigada(): Promise<boolean> {
     | null;
   return !!r?.activa;
 }
+
+// ---------------------------------------------------------------- Hábito: surpresa da cozinha e métricas
+export type SurpresaHoje = { descricao: string; quantidade: number; dadas: number };
+
+/** A surpresa de hoje desta cozinha (null se ainda não há, ou se o servidor ainda não a tiver) */
+export async function surpresaHoje(cozinhaId: string): Promise<SurpresaHoje | null> {
+  const { data, error } = await supabase.rpc('surpresa_hoje', { p_cozinha: cozinhaId });
+  if (error) throw error;
+  return ((data as SurpresaHoje[] | null) ?? [])[0] ?? null;
+}
+
+export async function definirSurpresa(cozinhaId: string, descricao: string, quantidade: number): Promise<void> {
+  verificar(await supabase.rpc('definir_surpresa', { p_cozinha: cozinhaId, p_descricao: descricao, p_quantidade: quantidade }));
+}
+
+/** Que pedidos (de hoje e de ontem) levam surpresa, para a cozinha a pôr no saco */
+export async function surpresasDosPedidos(): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('surpresas_dos_pedidos');
+  if (error || !Array.isArray(data)) return {};
+  return Object.fromEntries((data as { pedido_id: string; surpresa: string }[]).map((x) => [x.pedido_id, x.surpresa]));
+}
+
+export type MetricasHabito = {
+  semanas: { semana: string; activos: number; dois_mais: number }[];
+  activos_4: number;
+  semanais_4: number;
+  seguidas_media: number | null;
+  primeiros: number;
+  segundo_14: number;
+  dias_ate_segundo: number | null;
+};
+
+export async function metricasHabito(): Promise<MetricasHabito> {
+  return verificar(await supabase.rpc('metricas_habito')) as MetricasHabito;
+}

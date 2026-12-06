@@ -262,7 +262,10 @@ function CarrinhoConta() {
       )}
       {!grupo && <Subtitulo>Entregar em</Subtitulo>}
       {!grupo && enderecos && enderecos.length === 0 && (
-        <Aviso>Ainda não tens endereços de entrega.</Aviso>
+        <>
+          <Paragrafo suave>Falta só dizer onde entregamos. Marca o pino uma vez e fica guardado para os próximos pedidos.</Paragrafo>
+          <Botao titulo="📍 Marcar a morada de entrega" aoCarregar={() => router.push('/enderecos/novo')} />
+        </>
       )}
       {!grupo && enderecos && enderecos.length > 0 && (
         <Escolha
@@ -274,7 +277,9 @@ function CarrinhoConta() {
           aoMudar={setPontoId}
         />
       )}
-      {!grupo && <Botao titulo="Adicionar endereço" variante="texto" aoCarregar={() => router.push('/enderecos/novo')} />}
+      {!grupo && enderecos && enderecos.length > 0 && (
+        <Botao titulo="Adicionar endereço" variante="texto" aoCarregar={() => router.push('/enderecos/novo')} />
+      )}
       {longe && (
         <Cartao>
           <Text style={{ color: cores.texto }}>

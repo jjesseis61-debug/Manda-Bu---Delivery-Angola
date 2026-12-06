@@ -8,7 +8,7 @@ import { BotaoPartilhar } from '@/components/BotaoPartilhar';
 import { Confirmar } from '@/components/Confirmar';
 import { FaixaConfianca } from '@/components/FaixaConfianca';
 import { ACarregar, Aviso, Botao, Ecra, Paragrafo, Subtitulo } from '@/components/ui';
-import { lerComponentes, lerDoses, lerItemCardapio, lerOpcoes, lerUnidadesOpcoes } from '@/lib/api';
+import { guardarPrato, lerComponentes, lerDoses, lerItemCardapio, lerOpcoes, lerUnidadesOpcoes, meusPratosGuardados } from '@/lib/api';
 import { gruposComStock } from '@/lib/balcaoPanelas';
 import { lerCodigoPendente } from '@/lib/convite';
 import { type PendenteMontar, useCarrinho } from '@/lib/carrinho';
@@ -30,7 +30,7 @@ const LARGURA_RESUMO = 150;
  * O servidor volta a validar e calcula o preço a pagar.
  */
 export default function MontarPrato() {
-  const { id, rever } = useLocalSearchParams<{ id: string; rever?: string }>();
+  const { id, rever, guardado } = useLocalSearchParams<{ id: string; rever?: string; guardado?: string }>();
   const router = useRouter();
   const { carregado, ligada, sessao, perfil } = useSessao();
   // Sem conta (chegou por um link partilhado): lê o prato pela leitura do visitante
@@ -106,13 +106,22 @@ export default function MontarPrato() {
           const ids = new Set(g.flatMap((x) => x.opcoes.map((o) => o.id)));
           setEscolhidas(pend.escolhidas.filter((x) => ids.has(x)));
           setTirados(c.length > 1 ? pend.tirados.filter((x) => c.some((k) => k.produto_id === x)) : []);
+        } else if (guardado) {
+          // «Os teus pratos»: abre servido como foi guardado, só com o que ainda há hoje
+          const ids = new Set(g.flatMap((x) => x.opcoes.map((o) => o.id)));
+          void meusPratosGuardados().then((lista) => {
+            const gd = lista.find((x) => x.id === guardado);
+            if (!gd) return;
+            setEscolhidas(gd.opcoes.filter((x) => ids.has(x)));
+            setTirados(c.length > 1 ? gd.tirados.filter((x) => c.some((k) => k.produto_id === x)) : []);
+          }).catch(() => undefined);
         }
       })
       .catch((e) => {
         setErro(mensagemErro(e));
         setItem(null);
       });
-  }, [id, rever, carregado, visitante]);
+  }, [id, rever, guardado, carregado, visitante]);
 
 
   useEffect(() => {
@@ -270,6 +279,12 @@ export default function MontarPrato() {
         unidades={unidades}
         faltam={faltam}
         tituloAdicionar={tituloAdicionar}
+        aoGuardar={
+          visitante || faltam.length > 0
+            ? undefined
+            : (nome: string) => guardarPrato(item.id, nome, escolhidas, tirados).then(() => undefined)
+        }
+        nomeSugerido={item.nome.trim()}
         adicionarDesactivado={faltam.length > 0 || esgotados.length > 0 || abaixoMinimo}
         aoAdicionar={() => {
           adicionarNaCozinha(voltar);

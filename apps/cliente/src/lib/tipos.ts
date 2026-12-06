@@ -326,7 +326,12 @@ export type MinhaPosicao = {
   no_top: boolean;
 };
 
-export type PreferenciasNotificacao = { lembrete_almoco: boolean; destaques: boolean };
+export type PreferenciasNotificacao = {
+  lembrete_almoco: boolean;
+  destaques: boolean;
+  /** Hora do lembrete do almoço ('12:30:00'); null = às 11:00. Undefined: servidor ainda sem a coluna */
+  lembrete_hora?: string | null;
+};
 
 export type PerfilDestaques = {
   pseudonimo: string;

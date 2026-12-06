@@ -83,6 +83,41 @@ export async function chavePublicaPushWeb(): Promise<string | null> {
 }
 
 /** PWA: assinatura Web Push deste navegador */
+// ---------------------------------------------------------------- «O meu prato» (pratos guardados)
+export type PratoGuardado = {
+  id: string;
+  cardapio_id: string;
+  nome: string;
+  prato: string;
+  foto_url: string | null;
+  cozinha_id: string;
+  disponivel: boolean;
+  opcoes: string[];
+  tirados: string[];
+};
+
+/** Os pratos que o cliente guardou (vazio se o servidor ainda não os tiver ou falhar) */
+export async function meusPratosGuardados(): Promise<PratoGuardado[]> {
+  const { data, error } = await supabase.rpc('meus_pratos_guardados');
+  return error || !Array.isArray(data) ? [] : (data as PratoGuardado[]);
+}
+
+export async function guardarPrato(cardapioId: string, nome: string, opcoes: string[], tirados: string[]): Promise<string> {
+  return verificar(
+    await supabase.rpc('guardar_prato', { p_cardapio: cardapioId, p_nome: nome, p_opcoes: opcoes, p_tirados: tirados }),
+  ) as string;
+}
+
+export async function apagarPratoGuardado(id: string): Promise<void> {
+  verificar(await supabase.rpc('apagar_prato_guardado', { p_id: id }));
+}
+
+/** A surpresa da cozinha que veio com o pedido (null sem surpresa ou se falhar) */
+export async function surpresaDoPedido(pedidoId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('surpresa_do_pedido', { p_pedido: pedidoId });
+  return error || typeof data !== 'string' || !data ? null : data;
+}
+
 /** Legenda de partilha do prato (o que é e como é feito), ou null */
 export async function legendaPartilha(cardapioId: string): Promise<string | null> {
   const { data, error } = await supabase.rpc('legenda_partilha', { p_cardapio: cardapioId });
@@ -617,15 +652,20 @@ export async function alterarPerfilDestaques(
 export async function lerPreferenciasNotificacao(clienteId: string): Promise<PreferenciasNotificacao | null> {
   const r = await supabase
     .from('preferencias_notificacao')
-    .select('lembrete_almoco, destaques')
+    .select('lembrete_almoco, destaques, lembrete_hora')
     .eq('cliente_id', clienteId)
     .maybeSingle();
+  // Servidor ainda sem a hora do lembrete: lê o resto (a escolha da hora não aparece)
+  if (r.error) {
+    const antigo = await supabase.from('preferencias_notificacao').select('lembrete_almoco, destaques').eq('cliente_id', clienteId).maybeSingle();
+    return verificar(antigo) as PreferenciasNotificacao | null;
+  }
   return verificar(r) as PreferenciasNotificacao | null;
 }
 
 export async function alterarPreferenciasNotificacao(
   clienteId: string,
-  valores: Partial<PreferenciasNotificacao>,
+  valores: Partial<Omit<PreferenciasNotificacao, 'lembrete_hora'>> & { lembrete_hora?: string | null },
 ): Promise<void> {
   verificar(
     await supabase

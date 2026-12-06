@@ -25,6 +25,7 @@ const mockVisita = jest.fn();
 const mockGrupo: { valor: 'A' | 'B' | null } = { valor: 'B' };
 const mockDoses: { valor: unknown[] } = { valor: [] };
 const mockUnidades: { valor: Record<string, number> } = { valor: {} };
+const mockGuardar = jest.fn(async (..._a: unknown[]) => 'g1');
 jest.mock('@/lib/sessao', () => ({
   useSessao: () => ({
     carregado: true,
@@ -58,6 +59,11 @@ jest.mock('@/lib/api', () => ({
   lerComponentes: async () => [],
   lerUnidadesOpcoes: async () => mockUnidades.valor,
   lerDoses: async () => mockDoses.valor,
+  guardarPrato: (...a: unknown[]) => mockGuardar(...a),
+  meusPratosGuardados: async () => [
+    { id: 'g9', cardapio_id: 'm', nome: 'O meu de sexta', prato: 'Prato da casa', foto_url: null, cozinha_id: 'k', disponivel: true,
+      opcoes: ['funje', 'frango', 'vaca'], tirados: [] },
+  ],
   lerOpcoes: async () => [
     { id: 'g1', cardapio_id: 'm', nome: 'Base', minimo: 1, maximo: 1, ordem: 1,
       opcoes: [{ id: 'arroz', nome: 'Arroz', preco_extra: 700, ordem: 1 }, { id: 'funje', nome: 'Funje', preco_extra: 600, ordem: 2 }], acabaram: [] },
@@ -266,5 +272,30 @@ describe('ecrã Servir o prato', () => {
     expect(ecra.getByText('Arroz ou funje?')).toBeTruthy();
     expect(ecra.queryByText('🍽️ O teu prato')).toBeNull();
     expect(mockVisita).not.toHaveBeenCalled();
+  });
+
+  test('«Guardar o meu prato»: no último passo guarda com nome; aberto de «Os teus pratos» vem servido', async () => {
+    mockGrupo.valor = 'B';
+    mockUnidades.valor = {};
+    const ecra = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m' });
+    await act(async () => undefined);
+    fireEvent.press(ecra.getByText('Arroz'));
+    fireEvent.press(ecra.getByText('Seguinte: proteína'));
+    fireEvent.press(ecra.getByText('Frango'));
+    fireEvent.press(ecra.getByText('Seguinte: acompanhamentos'));
+    fireEvent.press(ecra.getByText('Seguinte: bebida'));
+    fireEvent.press(ecra.getByText('⭐ Guardar este prato para a próxima vez'));
+    fireEvent.changeText(ecra.getByLabelText('Nome do prato'), 'O meu almoço');
+    await act(async () => {
+      fireEvent.press(ecra.getByText('Guardar'));
+    });
+    expect(mockGuardar).toHaveBeenCalledWith('m', 'O meu almoço', ['arroz', 'frango'], []);
+    expect(ecra.getByText('⭐ Guardado: está no Início, em «Os teus pratos».')).toBeTruthy();
+
+    // De «Os teus pratos»: vem com o funje e o frango (a carne de vaca acabou hoje e fica de fora)
+    const outro = renderRouter({ 'montar/[id]': MontarPrato, inicio: () => <Text>Início</Text> }, { initialUrl: '/montar/m?guardado=g9' });
+    await act(async () => undefined);
+    expect(outro.getByText('2 itens · ver')).toBeTruthy();
+    fireEvent.press(outro.getByLabelText(/^O teu prato: Funje, Frango/));
   });
 });

@@ -14,6 +14,7 @@ import { comprovativoPedidoPdf } from '@/lib/comprovativo';
 import { usePedirDeNovo } from '@/lib/pedirDeNovo';
 import {
   atrasoDoPedido,
+  surpresaDoPedido,
   avaliacaoPermitida,
   cancelarPedido,
   fazerReclamacao,
@@ -46,6 +47,8 @@ export default function PedidoDetalhe() {
   const [reclamar, setReclamar] = useState<string | null>(null);
   const [aEnviar, setAEnviar] = useState(false);
   const [erroReclamacao, setErroReclamacao] = useState<string | null>(null);
+  // Surpresa da cozinha que veio com este pedido (nunca prometida: só aparece quando existe)
+  const [surpresa, setSurpresa] = useState<string | null>(null);
 
   const carregar = useCallback(() => {
     lerPedido(String(id), perfil?.cliente_id)
@@ -58,6 +61,7 @@ export default function PedidoDetalhe() {
         }
         setJustificacao(p?.estado === 'cancelado' ? await justificacaoCancelamento(p.id).catch(() => null) : null);
         if (p) setReclamacoes(await minhasReclamacoes(p.id).catch(() => []));
+        setSurpresa(p && p.estado !== 'cancelado' ? await Promise.resolve().then(() => surpresaDoPedido(p.id)).catch(() => null) : null);
         if (p?.estado === 'entregue_pago' && ligada('avaliacoes')) {
           const minha = await minhaAvaliacao(p.id);
           setAvaliacao(minha ?? ((await avaliacaoPermitida(p.id)) ? 'pode' : null));
@@ -145,6 +149,10 @@ export default function PedidoDetalhe() {
           <Paragrafo>{justificacao ?? pedido.motivo_cancelamento}</Paragrafo>
         )}
       </Cartao>
+
+      {surpresa && (
+        <Aviso tipo="sucesso">{`🎁 Surpresa da cozinha: hoje vai também ${surpresa} no teu pedido. Bom apetite!`}</Aviso>
+      )}
 
       {/* A resposta da cozinha à reclamação em destaque, logo ao abrir (não escondida no fundo) */}
       {reclamacoes

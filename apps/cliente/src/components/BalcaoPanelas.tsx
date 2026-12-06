@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Azulejos, Bancada } from '@/components/Mesa';
 import { larguraRecipiente, RecipienteDesenhado, TAMANHO, Tabuleiro } from '@/components/Recipientes';
-import { Botao } from '@/components/ui';
+import { Botao, Campo } from '@/components/ui';
 import {
   gestoDoPasso,
   iconeDoPasso,
@@ -54,6 +54,9 @@ type Props = {
   avisos: ReactNode;
   rodape?: ReactNode;
   caixas?: ReactNode;
+  /** «⭐ Guardar este prato» (só com conta e com o prato completo); devolve quando ficou guardado */
+  aoGuardar?: (nome: string) => Promise<void>;
+  nomeSugerido?: string;
 };
 
 /**
@@ -252,6 +255,7 @@ export function BalcaoPanelas(p: Props) {
           </Text>
           {restam && <Text style={{ fontSize: 12, fontWeight: '700', color: cores.aviso }}>{restam}</Text>}
         </Pressable>
+        {ultimo && p.aoGuardar && <GuardarPrato aoGuardar={p.aoGuardar} sugerido={p.nomeSugerido ?? ''} />}
         {ultimo ? (
           <Botao titulo={p.tituloAdicionar} desactivado={p.adicionarDesactivado} aoCarregar={p.aoAdicionar} />
         ) : (
@@ -400,6 +404,45 @@ function BarraDePassos({
         Passo <Text style={{ color: cores.marca, fontWeight: '800' }}>{indice + 1} de {passos.length}</Text>
         {seguinte ? ` · a seguir: ${seguinte.titulo}` : ' · último passo'}
       </Text>
+    </View>
+  );
+}
+
+/**
+ * «⭐ Guardar este prato»: dar um nome ao prato montado para o pedir outra vez com um toque, no Início
+ * (Hook: um microesforço que cria posse; Bandura: da próxima vez é ainda mais fácil).
+ */
+function GuardarPrato({ aoGuardar, sugerido }: { aoGuardar: (nome: string) => Promise<void>; sugerido: string }) {
+  const [aberto, setAberto] = useState(false);
+  const [nome, setNome] = useState(`O meu ${sugerido.toLocaleLowerCase('pt-PT')}`.slice(0, 40));
+  const [estado, setEstado] = useState<'livre' | 'a_guardar' | 'guardado' | 'erro'>('livre');
+  if (estado === 'guardado') {
+    return <Text style={{ color: cores.sucesso, fontWeight: '700' }}>⭐ Guardado: está no Início, em «Os teus pratos».</Text>;
+  }
+  if (!aberto) {
+    return (
+      <Pressable accessibilityRole="button" onPress={() => setAberto(true)} hitSlop={6}>
+        <Text style={{ color: cores.marca, fontWeight: '700' }}>⭐ Guardar este prato para a próxima vez</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <View style={{ gap: 2 }}>
+      <Campo rotulo="Nome do prato" value={nome} maxLength={40} onChangeText={setNome} autoFocus />
+      {estado === 'erro' && <Text style={{ color: cores.marcaEscura, fontSize: 13 }}>Não foi possível guardar. Tenta outra vez.</Text>}
+      <Botao
+        titulo="Guardar"
+        variante="secundario"
+        aCarregar={estado === 'a_guardar'}
+        desactivado={!nome.trim()}
+        aoCarregar={() => {
+          setEstado('a_guardar');
+          aoGuardar(nome.trim()).then(
+            () => setEstado('guardado'),
+            () => setEstado('erro'),
+          );
+        }}
+      />
     </View>
   );
 }

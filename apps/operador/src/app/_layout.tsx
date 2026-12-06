@@ -44,6 +44,7 @@ export default function LayoutRaiz() {
         <Stack.Screen name="reclamacoes" options={{ title: 'Reclamações' }} />
         <Stack.Screen name="analista" options={{ title: 'Analista' }} />
         <Stack.Screen name="teste-fotos" options={{ title: 'Teste das fotografias' }} />
+        <Stack.Screen name="habito" options={{ title: 'Hábito dos clientes' }} />
         <Stack.Screen name="teste-balcao" options={{ title: 'Teste do balcão de panelas' }} />
         <Stack.Screen name="equipas/index" options={{ title: 'Equipas no trabalho' }} />
         <Stack.Screen name="equipas/[id]" options={{ title: 'Equipa' }} />

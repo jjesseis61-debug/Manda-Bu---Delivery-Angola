@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Modal, ScrollView, Text, View } from 'react-native';
 
 import { CartaoPrato } from '@/components/CartaoPrato';
+import { SurpresaDoDia } from '@/components/SurpresaDoDia';
 import { EditorPrato } from '@/components/EditorPrato';
 import { Guarda } from '@/components/Guarda';
 import { ACarregar, Aviso, Botao, Ecra, Paragrafo, Subtitulo } from '@/components/ui';
@@ -91,6 +92,8 @@ export default function Cardapio() {
             aoCarregar={criarMontavel}
           />
         )}
+
+        {pratos && <SurpresaDoDia cozinhaId={id} />}
 
         {pratos?.map((p) => (
           <CartaoPrato

@@ -57,6 +57,7 @@ import { corEstadoPedido, formatarData, formatarKz, horaLuanda, mensagemErro, no
 import { gruposEsgotados, precoMinimo } from '@/lib/opcoes';
 import { usePartilhar } from '@/components/Partilhar';
 import { ConviteInstalar } from '@/components/InstalarApp';
+import { OsTeusPratos } from '@/components/OsTeusPratos';
 import { BoasVindasApp, FaixaAvisosDesligados } from '@/components/LigarAvisos';
 import { usePedirDeNovo } from '@/lib/pedirDeNovo';
 import { useSessao } from '@/lib/sessao';
@@ -596,6 +597,8 @@ export default function Inicio() {
             </Pressable>
           </View>
         )}
+        {/* «Os teus pratos»: os pratos guardados, para pedir outra vez com um toque */}
+        {!visitante && !carrinho.grupo && <OsTeusPratos />}
         {/* Cozinha de condomínio (o balcão escolhe-se no título, «📍 … ▾») */}
         {condominio && condominio.aberta && !carrinho.grupo && (
           <Cartao>

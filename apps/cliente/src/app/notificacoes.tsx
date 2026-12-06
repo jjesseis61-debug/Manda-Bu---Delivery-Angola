@@ -2,12 +2,15 @@ import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 
-import { ACarregar, Aviso, Cartao, Ecra, Paragrafo } from '@/components/ui';
+import { ACarregar, Aviso, Cartao, Ecra, Escolha, Paragrafo } from '@/components/ui';
 import { alterarPreferenciasNotificacao, lerPreferenciasNotificacao } from '@/lib/api';
 import { mensagemErro } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 import { cores } from '@/lib/tema';
 import type { PreferenciasNotificacao } from '@/lib/tipos';
+
+/** Horas possíveis do lembrete (o servidor aceita de meia em meia hora, das 10:00 às 13:30) */
+const HORAS_LEMBRETE = ['10:30', '11:00', '11:30', '12:00', '12:30', '13:00'];
 
 /** C14. Definições de notificações: desligar N5 (lembrete do almoço) e N7 (destaques) */
 export default function Notificacoes() {
@@ -30,7 +33,20 @@ export default function Notificacoes() {
   if (!visivel) return <Redirect href="/conta" />;
   if (!prefs && !erro) return <ACarregar />;
 
-  async function mudar(chave: keyof PreferenciasNotificacao, valor: boolean) {
+  async function mudarHora(hora: string) {
+    if (!perfil || !prefs) return;
+    const anterior = prefs;
+    setPrefs({ ...prefs, lembrete_hora: hora });
+    setErro(null);
+    try {
+      await alterarPreferenciasNotificacao(perfil.cliente_id, { lembrete_hora: hora });
+    } catch (e) {
+      setPrefs(anterior);
+      setErro(mensagemErro(e));
+    }
+  }
+
+  async function mudar(chave: 'lembrete_almoco' | 'destaques', valor: boolean) {
     if (!perfil || !prefs) return;
     const anterior = prefs;
     setPrefs({ ...prefs, [chave]: valor });
@@ -51,10 +67,22 @@ export default function Notificacoes() {
           {ligada('indicacao') && (
             <Interruptor
               rotulo="Lembrete do almoço"
-              detalhe="Nos dias úteis, antes do almoço, com o prato do dia. No máximo 2 por semana."
+              detalhe="Nos dias úteis, à hora que escolheres, com o prato do dia. No máximo 2 por semana."
               valor={prefs.lembrete_almoco}
               aoMudar={(v) => mudar('lembrete_almoco', v)}
             />
+          )}
+          {/* A hora certa para cada um (Hook: o gatilho chega quando a fome chega) */}
+          {ligada('indicacao') && prefs.lembrete_almoco && prefs.lembrete_hora !== undefined && (
+            <View style={{ gap: 6, paddingBottom: 6 }}>
+              <Text style={{ fontSize: 13, color: cores.textoSuave }}>Lembra-me às</Text>
+              <Escolha
+                horizontal
+                opcoes={HORAS_LEMBRETE.map((h) => ({ valor: h, rotulo: h }))}
+                valor={(prefs.lembrete_hora ?? '11:00').slice(0, 5)}
+                aoMudar={(h) => void mudarHora(h)}
+              />
+            </View>
           )}
           {ligada('destaques') && (
             <Interruptor

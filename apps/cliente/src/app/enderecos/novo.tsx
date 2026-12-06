@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 
 import { MapaPin, type Coordenadas } from '@/components/MapaPin';
@@ -9,7 +9,8 @@ import { Aviso, Botao, Campo, Cartao, Ecra, Escolha, Paragrafo, Subtitulo } from
 import { criarEndereco, lerEnderecos, lerZonas, pontosProximos, type PontoProximo } from '@/lib/api';
 import { mensagemErro } from '@/lib/formatar';
 import { HA_MAPA } from '@/lib/mapaNativo';
-import { pinoLongeDaZona } from '@/lib/pinZona';
+import { posicaoSemPerguntar } from '@/lib/balcao';
+import { pinoLongeDaZona, zonaMaisPerto } from '@/lib/pinZona';
 import { useSessao } from '@/lib/sessao';
 import type { Zona } from '@/lib/tipos';
 
@@ -52,6 +53,32 @@ export default function NovoEndereco() {
       .then((e) => setPrimeiro(e.length === 0))
       .catch(() => undefined);
   }, []);
+
+  const marcadoRef = useRef(false);
+  marcadoRef.current = marcado;
+
+  // Localização já autorizada: o pino vai logo para onde o cliente está (sem perguntar nada)
+  useEffect(() => {
+    let vivo = true;
+    posicaoSemPerguntar().then((pos) => {
+      if (!vivo || !pos) return;
+      const p = { latitude: pos.lat, longitude: pos.lng };
+      if (marcadoRef.current) return; // o cliente já marcou: não se mexe no pino
+      setPonto(p);
+      setCentrarEm(p);
+      setMarcado(true);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  // Com o pino marcado e o bairro por escolher: escolhe o bairro mais perto (o cliente pode trocar)
+  useEffect(() => {
+    if (!marcado || zonaId || zonas.length === 0) return;
+    const z = zonaMaisPerto({ lat: ponto.latitude, lng: ponto.longitude }, zonas);
+    if (z) setZonaId(z);
+  }, [marcado, ponto, zonas]);
 
   // Sugere um ponto existente dentro do raio (sem mostrar a referência de pontos residenciais de outros)
   useEffect(() => {

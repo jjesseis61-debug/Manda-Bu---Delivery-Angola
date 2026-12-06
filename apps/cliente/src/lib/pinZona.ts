@@ -48,3 +48,19 @@ export function moradaComPinoLonge(
 export function textoFicaA(km: number, distancia: (km: number) => string): string {
   return km < 0.1 ? 'fica ao lado' : `fica a ${distancia(km)}`;
 }
+
+/**
+ * Bairro mais perto do pino (pelo centro), para o escolher sozinho no 1.º endereço.
+ * Só se o pino estiver a menos do limite: longe de todos, o cliente escolhe à mão.
+ */
+export function zonaMaisPerto(
+  pino: { lat: number; lng: number },
+  zonas: Pick<Zona, 'id' | 'centro_lat' | 'centro_lng'>[],
+  limiteKm = LIMITE_PINO_ZONA_KM,
+): string | null {
+  const perto = zonas
+    .filter((x) => x.centro_lat != null && x.centro_lng != null)
+    .map((x) => ({ id: x.id, km: distanciaKm(pino, { lat: Number(x.centro_lat), lng: Number(x.centro_lng) }) }))
+    .sort((a, b) => a.km - b.km)[0];
+  return perto && perto.km < limiteKm ? perto.id : null;
+}
