@@ -32,7 +32,7 @@ select matches(testes.v('e_outra_coluna'), '^42501', 'C14: só lembrete_almoco e
 select testes.entrar(testes.u('ana'));
 select registar_partilha();
 select testes.sair();
-select job_n5_lembrete();
+select job_n5_lembrete((hoje_luanda() + time '11:00') at time zone 'Africa/Luanda');
 select is((select count(*)::int from notificacoes_fila where codigo = 'N5' and cliente_id = testes.u('ana')), 0,
           'C14: lembrete desligado -> N5 não enfileirada');
 

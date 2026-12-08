@@ -1,7 +1,7 @@
 -- Hábito: lembrete à hora escolhida, pratos guardados, surpresa da cozinha e métricas de hábito
 begin;
 \ir _helpers.psql
-select plan(19);
+select plan(22);
 
 with z as (insert into zonas (nome, tipo, taxa) values ('Zona HB', 'Própria', 500) returning id) select testes.def('zona', id) from z;
 with c as (insert into cozinhas (nome, responsavel) values ('Cozinha Hábito', 'Ana') returning id) select testes.def('k', id) from c;
@@ -19,6 +19,22 @@ select throws_ok(format($$update preferencias_notificacao set lembrete_hora = '1
                  '23514', null, 'só de meia em meia hora');
 select throws_ok(format($$update preferencias_notificacao set lembrete_hora = '18:00' where cliente_id = %L$$, testes.v('ana')),
                  '23514', null, 'só antes do almoço');
+
+-- O lembrete sai à hora escolhida (12:30), não às 11:00, e só uma vez no dia (só em dias úteis)
+select testes.funcionalidade('indicacao', true);
+select testes.entrar(testes.u('ana'));
+select registar_partilha();
+select testes.sair();
+select job_n5_lembrete((hoje_luanda() + time '11:00') at time zone 'Africa/Luanda');
+select is((select count(*)::int from notificacoes_fila where codigo = 'N5' and cliente_id = testes.u('ana')), 0,
+          'às 11:00 não: escolheu as 12:30');
+select job_n5_lembrete((hoje_luanda() + time '12:30') at time zone 'Africa/Luanda');
+select is((select count(*)::int from notificacoes_fila where codigo = 'N5' and cliente_id = testes.u('ana')), case when extract(isodow from hoje_luanda()) between 1 and 5 then 1 else 0 end,
+          'às 12:30 sai o lembrete (dias úteis)');
+select job_n5_lembrete((hoje_luanda() + time '12:45') at time zone 'Africa/Luanda');
+select is((select count(*)::int from notificacoes_fila where codigo = 'N5' and cliente_id = testes.u('ana')), case when extract(isodow from hoje_luanda()) between 1 and 5 then 1 else 0 end,
+          'na mesma meia hora não se repete');
+delete from notificacoes_fila where codigo = 'N5';
 
 -- 2. Pratos guardados: cada um vê só os seus; no máximo 10
 select testes.entrar(testes.u('ana'));

@@ -61,7 +61,7 @@ insert into cardapio (nome, preco, do_dia) values ('Muamba de galinha', 3000, tr
 select testes.entrar(testes.u('vera'));
 select registar_partilha();
 select testes.sair();
-select job_n5_lembrete();
+select job_n5_lembrete((hoje_luanda() + time '11:00') at time zone 'Africa/Luanda');
 select is((select (texto_notificacao(codigo, dados)).corpo from notificacoes_fila where codigo = 'N5' and cliente_id = testes.u('vera')),
           case when extract(isodow from hoje_luanda()) between 1 and 5
                then 'Hoje há Muamba de galinha. Basta um colega pedir com o teu código para ganhares 100 Kz.' end,
