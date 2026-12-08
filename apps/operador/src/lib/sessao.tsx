@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from 'react-native';
 
 import { entrarComoFuncionario } from './api';
+import { marcarSaida } from './entrada';
 import { activarPush, desactivarPush } from './push';
 import { supabase } from './supabase';
 import type { Funcionario, Permissao } from './tipos';
@@ -68,6 +69,7 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
       actualizar: () => carregar(sessao),
       sair: async () => {
         await desactivarPush();
+        await marcarSaida();
         await supabase.auth.signOut();
       },
     }),

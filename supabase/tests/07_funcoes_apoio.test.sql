@@ -10,7 +10,7 @@ select testes.def('helena', testes.cliente('Helena Colega'));
 select testes.def('alexandra', id) from cozinhas limit 1;
 
 -- Jobs não fazem nada com os interruptores desligados
-select job_n5_lembrete();
+select job_n5_lembrete((hoje_luanda() + time '11:00') at time zone 'Africa/Luanda');
 select job_n6_expiracao();
 select job_n7_destaques();
 select is((select count(*)::int from notificacoes_fila), 0, 'jobs inertes com interruptores desligados');
@@ -29,7 +29,7 @@ select is((select count(*)::int from notificacoes_fila where codigo = 'N6' and c
 select testes.entrar(testes.u('gil'));
 select registar_partilha();
 select testes.sair();
-select job_n5_lembrete();
+select job_n5_lembrete((hoje_luanda() + time '11:00') at time zone 'Africa/Luanda');
 select is((select count(*)::int from notificacoes_fila where codigo = 'N5'),
           case when extract(isodow from hoje_luanda()) between 1 and 5 then 1 else 0 end,
           'N5 só para quem partilhou (dias úteis)');
