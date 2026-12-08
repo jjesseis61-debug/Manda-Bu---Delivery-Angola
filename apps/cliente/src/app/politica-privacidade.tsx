@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Text } from 'react-native';
 
 import { Aviso, Ecra, Paragrafo, Subtitulo } from '@/components/ui';
 import { lerContactos } from '@/lib/api';
@@ -40,6 +41,11 @@ export default function PoliticaPrivacidade() {
       <Paragrafo>
         Enquanto o teu pedido está a caminho, mostramos-te no mapa a posição do estafeta. A posição dele só fica
         guardada durante a entrega e não guardamos o percurso.
+      </Paragrafo>
+      <Paragrafo>
+        <Text style={{ fontWeight: '700' }}>Visitas ao site.</Text> Contamos as visitas às páginas com o Cloudflare Web
+        Analytics, sem cookies e sem te identificar: vemos só totais, como quantas visitas teve uma página, de que país e se
+        foi num telemóvel ou num computador.
       </Paragrafo>
 
       <Subtitulo>Para quê</Subtitulo>
